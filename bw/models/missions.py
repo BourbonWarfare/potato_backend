@@ -2,7 +2,7 @@ import datetime
 import uuid
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, String, UniqueConstraint, Uuid, func
+from sqlalchemy import Boolean, ForeignKey, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON, Enum, Text
 
@@ -55,6 +55,7 @@ class Iteration(Base):
     bwmf_version: Mapped[str]
     iteration: Mapped[int]
     changelog: Mapped[str] = mapped_column(Text)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
 
     __table_args__ = (UniqueConstraint('iteration', 'mission_id', name='mission_has_single_iteration'),)
 

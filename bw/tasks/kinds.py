@@ -3,7 +3,7 @@ from collections.abc import Callable
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-GLOBAL_REGISTERED_TASKS: dict[str, type['Kind']] = {}
+GLOBAL_REGISTERED_TASKS: dict[str, type[Kind]] = {}
 
 
 class MetaTask(type):
@@ -46,7 +46,7 @@ class Kind(BaseKind, metaclass=MetaTask, abstract=True):
         return {'class': self._meta_name, 'arguments': self.arguments}
 
     @staticmethod
-    def from_dict(payload: dict[str, Any], uuid: UUID) -> 'Kind':
+    def from_dict(payload: dict[str, Any], uuid: UUID) -> Kind:
         if 'class' not in payload:
             raise KeyError('Task Kind needs the identifier to instantiate class')
 

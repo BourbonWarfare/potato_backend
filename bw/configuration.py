@@ -17,7 +17,7 @@ from bw.error import (
 )
 
 
-def enforce_lowercase_keys(func: Callable[..., 'Configuration']):
+def enforce_lowercase_keys(func: Callable[..., Configuration]):
     def wrapper(self, *args, **kwargs):
         config = func(self, *args, **kwargs)
 
@@ -46,7 +46,7 @@ class ConfigType(StrEnum):
 
 
 class ConfigContext:
-    def __init__(self, config: 'Configuration', keys: Sequence[str]):
+    def __init__(self, config: Configuration, keys: Sequence[str]):
         self._config = config
         self._keys = list(keys)
 

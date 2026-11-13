@@ -20,7 +20,7 @@ class DatabaseConnection:
 
 
 class State:
-    state: 'State' = None  # ty: ignore[invalid-assignment]
+    state: State = None  # ty: ignore[invalid-assignment]
     cache: Cache = None  # ty: ignore[invalid-assignment]
     broker: Broker = None  # ty: ignore[invalid-assignment]
     queue: Queue = None  # ty: ignore[invalid-assignment]

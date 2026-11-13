@@ -2,7 +2,7 @@
 name = "POTATO"
 description = "Backend server for BW's needs"
 version = "1.0.0"
-requires-python = "==3.12.*"
+requires-python = "==3.14.*"
 dependencies = [
     "SQLAlchemy",
     "pg8000",

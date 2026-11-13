@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import objsize
 
@@ -12,8 +12,8 @@ logger = logging.getLogger('bw.cache')
 class Entry:
     key: str
     expire_event: type[BaseEvent] | None
-    next: Optional['Entry']
-    prev: Optional['Entry']
+    next: Entry | None
+    prev: Entry | None
 
     def __init__(self, key: str, expire_event: type[BaseEvent] | None):
         self.key = key

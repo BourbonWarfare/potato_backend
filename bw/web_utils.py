@@ -511,7 +511,7 @@ def html_endpoint(
                     session_token = AuthApi().get_session_cookie()
                     validate_session(State.state, session_token)
                     user = SessionStore().get_user_from_session_token(State.state, session_token=session_token)
-                except (CannotDetermineSession, SessionExpired, NeedsAuthenticatedSession):
+                except CannotDetermineSession, SessionExpired, NeedsAuthenticatedSession:
                     return {'logged_in': False, 'role_grants': None, 'nav_links': []}
 
                 role_grants = UserStore().get_users_role(State.state, user)
@@ -646,7 +646,7 @@ def unwrap_headers(*headers: tuple[str, Any]):
                     if header not in request.headers:
                         raise KeyError(header, request.headers)
                     kwargs[transform(header)] = header_type(request.headers.get(header))
-                except (TypeError, KeyError):
+                except TypeError, KeyError:
                     raise BadHeader()
             return await func(*args, **kwargs)
 

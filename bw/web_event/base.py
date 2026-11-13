@@ -3,7 +3,7 @@ from typing import Any, cast
 
 from bw.response import WebEvent
 
-global_registered_events: dict[str, type['BaseEvent']] = {}
+global_registered_events: dict[str, type[BaseEvent]] = {}
 
 
 def encode_event(*, event: str, namespace: str | None) -> str:

@@ -36,7 +36,7 @@ class ScheduledCron:
         scheduled = cron.schedule(start_date=self.init_time)
         return scheduled.next()
 
-    def __lt__(self, rhs: 'ScheduledCron') -> bool:
+    def __lt__(self, rhs: ScheduledCron) -> bool:
         return self.next() < rhs.next()
 
 
@@ -286,7 +286,7 @@ class Runner:
                     refresh_session()
                     find_session = False
                     break
-                except (aiohttp.ClientConnectionError, aiohttp.ClientResponseError):
+                except aiohttp.ClientConnectionError, aiohttp.ClientResponseError:
                     time.sleep(5)
 
             if find_session:

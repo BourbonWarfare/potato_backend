@@ -28,11 +28,11 @@ logger = logging.getLogger('bw.server_ops.arma')
 
 # A mapping of all mods by their name.
 # An entry is created when a mod is loaded from a mod definition file
-MODS: dict[str, 'Mod'] = {}
+MODS: dict[str, Mod] = {}
 
 # A mapping of all modlists by their name.
 # An entry is created when a modlist is initialised
-MODLISTS: dict[str, 'Modlist'] = {}
+MODLISTS: dict[str, Modlist] = {}
 
 
 @dataclass
@@ -53,7 +53,7 @@ class SteamWorkshopDetails:
         }
 
     @classmethod
-    def from_json(cls, json: dict[str, Any]) -> 'SteamWorkshopDetails':
+    def from_json(cls, json: dict[str, Any]) -> SteamWorkshopDetails:
         return SteamWorkshopDetails(
             workshop_id=json.get('workshop_id', WorkshopId(-1)),
             title=json.get('title', 'Unknown'),
@@ -102,7 +102,7 @@ class SteamWorkshopDetails:
 
 
 async def fetch_mod_details_from_workshop(
-    mods: Collection['Mod'],
+    mods: Collection[Mod],
 ) -> dict[WorkshopId, SteamWorkshopDetails]:
     """
     ### Fetch mod details from Steam Workshop API
@@ -603,9 +603,9 @@ def load_modlists(config_path: Path):
 
 
 class Kind(StrEnum):
-    MOD = 'mod'                 # Normal mod loaded everywhere
-    SERVER_MOD = 'server_mod'   # Mod loaded only on the server
-    CLIENT_MOD = 'client_mod'   # Mod only needed on client (optional or just not required on headless)
+    MOD = 'mod'  # Normal mod loaded everywhere
+    SERVER_MOD = 'server_mod'  # Mod loaded only on the server
+    CLIENT_MOD = 'client_mod'  # Mod only needed on client (optional or just not required on headless)
 
 
 @dataclass

@@ -201,7 +201,7 @@ def with_default_session(func):
                 raise NeedsAuthenticatedSession()
 
             validate_session(State.state, session_token, require_authentication=False)
-        except (SessionExpired, NeedsAuthenticatedSession):
+        except SessionExpired, NeedsAuthenticatedSession:
             session = SessionStore().start_unauthenticated_session(State.state)
             session_token = session['session_token']
 
@@ -337,7 +337,7 @@ def verify_session_state(func: Callable | None = None):
                     raise NeedsAuthenticatedSession()
 
                 validate_session(State.state, session_token)
-            except (SessionExpired, NeedsAuthenticatedSession):
+            except SessionExpired, NeedsAuthenticatedSession:
                 pass
 
             yield SessionStore().get_state(State.state, session_token)
@@ -385,7 +385,7 @@ def verify_csrf_from_form(func: Callable | None = None, /, *, form_id: str = 'cs
                     raise NeedsAuthenticatedSession()
 
                 validate_session(State.state, session_token)
-            except (SessionExpired, NeedsAuthenticatedSession):
+            except SessionExpired, NeedsAuthenticatedSession:
                 pass
 
             yield SessionStore().get_csrf_token(State.state, session_token)

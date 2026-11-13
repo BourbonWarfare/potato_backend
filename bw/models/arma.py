@@ -1,7 +1,7 @@
 import datetime
 from typing import Any, Self
 
-from sqlalchemy import BigInteger, DateTime, String, Text, func
+from sqlalchemy import JSON, BigInteger, DateTime, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from bw.models import Base
@@ -39,9 +39,17 @@ class Mod(Base):
     last_update_date: Mapped[int | None] = mapped_column(BigInteger(), default=None)
 
     @classmethod
-    def from_workshop_details(cls, workshop_details: 'SteamWorkshopDetails') -> Self:
+    def from_workshop_details(cls, workshop_details: SteamWorkshopDetails) -> Self:
         return cls(
             name=workshop_details.title,
             workshop_id=workshop_details.workshop_id,
             last_update_date=int(workshop_details.last_update.timestamp()),
         )
+
+
+class ServerTask(Base):
+    __tablename__ = 'server_tasks'
+
+    server: Mapped[str] = mapped_column(String(length=128), primary_key=True)
+    task: Mapped[str] = mapped_column(String())
+    data: Mapped[dict] = mapped_column(JSON)
