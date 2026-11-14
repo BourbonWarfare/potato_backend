@@ -2,10 +2,11 @@ import datetime
 import uuid
 from uuid import UUID
 
-from sqlalchemy import Boolean, ForeignKey, String, UniqueConstraint, Uuid, func
+from sqlalchemy import Boolean, ForeignKey, PrimaryKeyConstraint, String, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON, Enum, Text
 
+from bw.missions.automated_tests.status import Status as IterationTestStatus
 from bw.missions.test_status import TestStatus
 from bw.models import Base
 from bw.models.types import HtmlSafeString
@@ -20,6 +21,7 @@ class MissionType(Base):
     name: Mapped[str] = mapped_column(HtmlSafeString(NAME_LENGTH), unique=True)
     signoffs_required: Mapped[int] = mapped_column(default=1)
     numeric_tag: Mapped[int] = mapped_column(unique=True)
+    short_name: Mapped[str] = mapped_column(String(8), default='UNKNOWN')
 
 
 class Mission(Base):
@@ -58,6 +60,17 @@ class Iteration(Base):
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
 
     __table_args__ = (UniqueConstraint('iteration', 'mission_id', name='mission_has_single_iteration'),)
+
+
+class IterationTests(Base):
+    __tablename__ = 'iteration_tests'
+
+    iteration: Mapped[int] = mapped_column(ForeignKey(Iteration.id, name='iteration_test_name'))
+    test_name: Mapped[str] = mapped_column(String(length=32))
+    status: Mapped[Enum] = mapped_column(Enum(IterationTestStatus))
+    result: Mapped[JSON] = mapped_column(JSON)
+
+    __table_args__ = (PrimaryKeyConstraint('iteration', 'test_name', name='iteration_tests_pk'),)
 
 
 class PlayedMission(Base):
