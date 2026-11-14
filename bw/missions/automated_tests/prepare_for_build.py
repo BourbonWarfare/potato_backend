@@ -30,7 +30,7 @@ REQUIRED_FOLDERS = (
     'cfg',
 )
 
-LOADOUT_REGEX = re.compile(r'^\s*#include "Loadouts[\\/](?P<name>[^"\\/]+\.hpp)"')
+LOADOUT_REGEX = re.compile(r'^\s*#include "Loadouts[\\/](?P<name>(?:[\\/]?[^"\\/])+\.hpp)"')
 
 
 def _strip_comments(source: str) -> str:
@@ -204,9 +204,11 @@ class PrepareForBuild(Test):
                 continue
 
             seen_loadouts.add(file)
-            used_loadouts.add(file)
+            used_loadouts.add(file.casefold())
 
             loadout_path = loadouts_directory / file
+            if not loadout_path.exists():
+                continue
 
             with loadout_path.open(encoding='utf-8') as cfg:
                 for line in cfg:
@@ -216,8 +218,8 @@ class PrepareForBuild(Test):
                         loadouts_to_process.append(match.group('name'))
 
         # Remove unused loadouts.
-        for path in loadouts_directory.glob('*.hpp'):
-            if path.name not in used_loadouts:
+        for path in loadouts_directory.rglob('*.hpp'):
+            if path.name.casefold() not in used_loadouts:
                 path.unlink()
 
         # Remove files and directories that should not be included in the build.
