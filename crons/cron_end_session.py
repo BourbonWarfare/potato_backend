@@ -14,6 +14,11 @@ class EndSession(Cron):
 
     async def request(self, session: aiohttp.ClientSession) -> None:
         print('Ending session!')
-        async with session.post(f'{ENVIRONMENT.server_url()}/api/v1/session/finish') as request:
-            request.raise_for_status()
+        base_url = f'{ENVIRONMENT.server_url()}/api/v1/session'
+        async with session.get(f'{base_url}/current') as response:
+            response.raise_for_status()
+            session_id = (await response.json())['id']
+
+        async with session.post(f'{base_url}/finish', json={'session_id': session_id}) as response:
+            response.raise_for_status()
             print('finished session')
