@@ -308,6 +308,52 @@ button:hover {
     line-height: 0.8;
 }
 
+.session-cards {
+    display: grid;
+    gap: 10px;
+    max-width: 640px;
+    padding: 0;
+    list-style: none;
+}
+
+.session-card {
+    display: block;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    text-transform: none;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+}
+
+.session-card h2 {
+    margin: 0 0 4px;
+    font-size: 1.1rem;
+}
+
+.session-card p {
+    margin: 4px 0 0;
+}
+
+a.session-card:hover,
+a.session-card:focus-visible {
+    border-color: var(--accent);
+}
+
+.session-mission {
+    border-top: 1px solid var(--border);
+    padding-block: 12px;
+}
+
+.session-orbat dt {
+    font-weight: 700;
+}
+
+.session-orbat dd {
+    margin: 0 0 8px;
+}
+
 .mission-list {
     display: flex;
     flex-direction: column;

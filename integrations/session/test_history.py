@@ -9,7 +9,7 @@ from bw.missions.category import MissionCategory
 from bw.missions.missions import MissionHistoryStore, MissionTypeStore
 from bw.models.missions import Iteration, Mission, MissionType
 from bw.models.session import Session
-from bw.session.history import PAGE_SIZE, SessionHistoryStore
+from bw.session.history import PAGE_SIZE, SessionHistoryStore, orbat_by_side
 from bw.session.orbat import Group, Individual, Orbat
 from integrations.auth.fixtures import db_session_1, db_user_1, token_1
 from integrations.fixtures import test_app
@@ -76,6 +76,41 @@ def test__page__paginates_finished_sessions_without_overlap(state):
 
     assert first['has_more'] and not second['has_more']
     assert [row['id'] for row in first['sessions'] + second['sessions']] == [str(s.uuid) for s in reversed(sessions)]
+
+
+@pytest.mark.asyncio
+async def test__sessions__shows_public_summaries_but_requires_login_to_view_rosters(state, play, test_app):
+    played = create_session(state, 1)
+    play(played, 2, tag=1, final=make_orbat(6))
+    play(played, 3, tag=2)
+    empty = create_session(state, 2)
+
+    empty_summary, played_summary = SessionHistoryStore().page(state, 1)['sessions']
+    assert empty_summary['id'] == str(empty.uuid)
+    assert empty_summary['observed_peak_players'] is None
+    assert empty_summary['mission_titles'] == []
+    assert played_summary['observed_peak_players'] == 6
+    assert played_summary['mission_titles'] == ['Mission 1', 'Mission 2']
+    assert 'orbat' not in played_summary
+
+    assert (await test_app.get('/sessions/')).status_code == 200
+    assert (await test_app.get('/api/v1/session/history')).status_code == 401
+    response = await test_app.get(f'/sessions/{played.uuid}')
+    assert response.status_code == 303
+    assert response.headers['Location'] == '/auth/login'
+
+
+def test__orbat_by_side__keeps_squads_together_in_discord_side_order():
+    west_a = {'side': 'WEST', 'name': 'Alpha', 'members': ['Alice']}
+    east_a = {'side': 'EAST', 'name': 'Alpha', 'members': ['Bob']}
+    west_b = {'side': 'WEST', 'name': 'Bravo', 'members': ['Charlie']}
+    spectators = {'side': 'LOGIC', 'name': 'Observers', 'members': ['Dana']}
+
+    assert orbat_by_side([east_a, spectators, west_a, west_b]) == [
+        ('BluFor', [west_a, west_b]),
+        ('OpFor', [east_a]),
+        ('Spectators', [spectators]),
+    ]
 
 
 @pytest.mark.asyncio

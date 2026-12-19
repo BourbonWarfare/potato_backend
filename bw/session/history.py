@@ -13,6 +13,16 @@ from bw.state import State
 
 WINDOWS = (4, 8)
 PAGE_SIZE = 25
+ORBAT_SIDES = {'WEST': 'BluFor', 'EAST': 'OpFor', 'GUER': 'IndFor', 'CIV': 'Civilian', 'LOGIC': 'Spectators'}
+
+
+def orbat_by_side(groups: list[dict]) -> list[tuple[str, list[dict]]]:
+    by_side = defaultdict(list)
+    for group in groups:
+        by_side[group['side']].append(group)
+    # Match the Discord bot's side order; retain any unfamiliar sides after those.
+    sides = [*ORBAT_SIDES, *sorted(by_side.keys() - ORBAT_SIDES.keys())]
+    return [(ORBAT_SIDES.get(side, side), by_side[side]) for side in sides if side in by_side]
 
 
 def _summary(session: Session) -> dict:
@@ -84,7 +94,23 @@ class SessionHistoryStore:
                     .limit(PAGE_SIZE + 1)
                 )
             )
-            return {'sessions': [_summary(row) for row in rows[:PAGE_SIZE]], 'page': page, 'has_more': len(rows) > PAGE_SIZE}
+            summaries = {
+                row.id: _summary(row) | {'observed_peak_players': None, 'mission_titles': []} for row in rows[:PAGE_SIZE]
+            }
+            if summaries:
+                plays = db.execute(
+                    select(PlayedMission.session_id, Mission.title, PlayedMission.orbat, PlayedMission.final_orbat)
+                    .join(Mission, PlayedMission.mission_id == Mission.id)
+                    .where(PlayedMission.session_id.in_(summaries))
+                    .order_by(PlayedMission.play_date, PlayedMission.id)
+                )
+                for session_id, title, starting, final in plays:
+                    summary = summaries[session_id]
+                    summary['mission_titles'].append(title)
+                    if (peak := _peak(starting, final)) is not None:
+                        previous = summary['observed_peak_players']
+                        summary['observed_peak_players'] = max(previous, peak) if previous is not None else peak
+            return {'sessions': list(summaries.values()), 'page': page, 'has_more': len(rows) > PAGE_SIZE}
 
     def detail(self, state: State, session_id: UUID) -> dict:
         with state.Session.begin() as db:

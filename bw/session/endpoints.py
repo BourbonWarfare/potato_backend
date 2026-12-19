@@ -9,7 +9,7 @@ from bw.auth.roles import Roles
 from bw.models.auth import User
 from bw.response import JsonResponse, Ok
 from bw.session.api import SessionApi
-from bw.session.history import SessionHistoryStore
+from bw.session.history import SessionHistoryStore, orbat_by_side
 from bw.session.orbat import Orbat
 from bw.state import State
 from bw.web_utils import html_endpoint, json_endpoint, url_endpoint
@@ -102,14 +102,13 @@ def define(api: Blueprint):
 def define_html(frontend: Blueprint):
     @frontend.get('/')
     @html_endpoint(template_path='sessions/index.html', title='Sessions')
-    @require_session
-    async def history_page(html: str, session_user: User) -> str:
+    async def history_page(html: str, logged_in: bool) -> str:
         history = SessionHistoryStore().page(State.state, _history_page())
-        return await render_template_string(html, **history)
+        return await render_template_string(html, logged_in=logged_in, **history)
 
     @frontend.get('/<uuid:session_id>')
     @html_endpoint(template_path='sessions/detail.html', title='Session history')
     @require_session
     async def history_detail_page(html: str, session_user: User, session_id: UUID) -> str:
         detail = SessionHistoryStore().detail(State.state, session_id)
-        return await render_template_string(html, session=detail)
+        return await render_template_string(html, session=detail, orbat_by_side=orbat_by_side)

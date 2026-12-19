@@ -34,13 +34,14 @@ Architecture diagrams live in [`arch/`](./arch).
 
 ## Session history and attendance
 
-Signed-in users can browse completed sessions under `/sessions/`. The session ORBAT combines recorded mission snapshots,
-showing each player in their last recorded group. Each played mission shows its starting and final ORBAT, if available.
+Anyone can browse completed sessions under `/sessions/` and see start dates, observed peaks, and recorded mission titles.
+Signed-in users can open session details. The session ORBAT shows each player in their last recorded group; played missions
+link to their mission pages and show starting and final ORBATs, where available, grouped by side.
 History responses omit Steam IDs. Apply the Alembic migration before deploying the history reader and updated mission writer.
 
 Backend consumers can use these authenticated routes (existing session management routes are unchanged):
 
-- `GET /api/v1/session/history?page=1` — newest-first completed sessions, with `has_more` for pagination.
+- `GET /api/v1/session/history?page=1` — newest-first completed sessions with observed peaks and mission titles, and `has_more` for pagination.
 - `GET /api/v1/session/history/{session_id}` — session roster and played-mission snapshots.
 - `GET /api/v1/session/history/{session_id}/attendance` — the anchor session's observed peak and rolling 4- and 8-session
   averages in `attendance.overall`, `attendance.coop`, and `attendance.tvt`. Use the session ID from the mission-end event;
