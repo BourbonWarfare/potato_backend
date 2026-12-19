@@ -1,11 +1,11 @@
 import logging
 import re
 import shutil
-from dataclasses import asdict
 from pathlib import Path
 from uuid import UUID, uuid5
 
 from bw.auth.user import UserStore
+from bw.converters import make_json_safe
 from bw.error import (
     AlreadyReviewedMission,
     BwServerError,
@@ -310,7 +310,7 @@ class MissionsApi:
         return JsonResponse(
             {
                 'mission_types': [
-                    asdict(
+                    make_json_safe(
                         MissionTypeCatalogEntry(
                             name=mission_type.name,
                             signoffs_required=mission_type.signoffs_required,
