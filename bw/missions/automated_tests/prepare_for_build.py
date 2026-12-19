@@ -1,8 +1,10 @@
 import re
 import shutil
 import tempfile
+from collections.abc import Collection
 from pathlib import Path
 
+from bw.missions.automated_tests.rewrite_mission_name import RewriteMissionName
 from bw.missions.automated_tests.status import Result, Status
 from bw.missions.automated_tests.test import Test
 from bw.missions.pbo import MissionFile
@@ -147,6 +149,10 @@ class PrepareForBuild(Test):
     @staticmethod
     def name() -> str:
         return 'Prepare for build'
+
+    @staticmethod
+    def depends_on() -> Collection[type[Test]]:
+        return [RewriteMissionName]
 
     @staticmethod
     def run(

@@ -19,7 +19,7 @@ class Test(ABC):
         pass
 
     @staticmethod
-    def depends_on() -> Collection[Test]:
+    def depends_on() -> Collection[type[Test]]:
         return []
 
     @staticmethod
