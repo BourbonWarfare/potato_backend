@@ -22,6 +22,10 @@ from bw.web_utils import chunk_text_response, html_endpoint, htmx_response, json
 logger = logging.getLogger('bw.server_ops.arma')
 
 
+def _find_workshop_mod(workshop_id: int) -> Mod | None:
+    return next((mod for mod in MODS.values() if mod.workshop_id == WorkshopId(workshop_id)), None)
+
+
 def _client_prefers_html() -> bool:
     accepts_header = request.headers.get('Accepts', '')
     if 'text/html' in accepts_header:
@@ -444,14 +448,22 @@ def define_arma(api: Blueprint):
         ```
         """
         logger.info(f'User {session_user.id} is trying to update {workshop_id}')
-        mod: Mod | None = None
-        for check_mod in MODS.values():
-            if check_mod.workshop_id == WorkshopId(workshop_id):
-                mod = check_mod
-                break
-        if not mod:
+        mod = _find_workshop_mod(workshop_id)
+        if mod is None:
             return NotFound(f'Mod with id {workshop_id} is not registered')
         return await ArmaApi().update_mods(State.state, [mod])
+
+    @api.post('/mod/<int:workshop_id>/update_if_safe')
+    @url_endpoint
+    @require_session
+    @require_user_role(Roles.can_manage_server)
+    async def update_specific_mod_if_safe(session_user: User, workshop_id: int) -> WebResponse:
+        """Update just this mod if all servers using it are offline or tagged safe and empty."""
+        logger.info(f'User {session_user.id} is requesting a guarded update for {workshop_id}')
+        mod = _find_workshop_mod(workshop_id)
+        if mod is None:
+            return NotFound(f'Mod with id {workshop_id} is not registered')
+        return await ArmaApi().update_mods(State.state, [mod], only_if_safe=True)
 
     @api.get('/<string:server>/healthcheck')
     @url_endpoint

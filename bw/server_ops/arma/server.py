@@ -108,6 +108,10 @@ class Server:
     def priority(self) -> int:
         return -int(self._server.get('priority', 0))
 
+    def safe_for_mod_updates(self) -> bool:
+        tags = self._server.get('tags', [])
+        return isinstance(tags, list) and 'safe' in tags
+
     def modlist(self) -> Modlist:
         list_name = str(self._server.require('modlist').get())
         if list_name not in MODLISTS:

@@ -17,31 +17,42 @@ class FindOutOfDateMods(Cron):
 
     async def request(self, session: aiohttp.ClientSession) -> None:
         print('Looking for out-of-date workshop mods')
-        mods_to_check: list[str] = []
-
-        async with session.get(f'{ENVIRONMENT.server_url()}/api/v1/server_ops/arma/mods') as request:
-            try:
-                request.raise_for_status()
-                response = await request.json()
-            except Exception as e:  # noqa: BLE001
-                print(f'Failed to get configured mods: {e}')
-            mods_to_check = [mod['config_name'] for mod in response['mods']]
+        base_url = f'{ENVIRONMENT.server_url()}/api/v1/server_ops/arma'
+        async with session.get(f'{base_url}/mods') as request:
+            request.raise_for_status()
+            mods_to_check = [mod['config_name'] for mod in (await request.json())['mods']]
 
         print(f'Found {len(mods_to_check)} mods to check')
-
-        out_of_date_mods: list[dict[str, Any]] = []
-        payload = {'mods': mods_to_check}
-        async with session.get(f'{ENVIRONMENT.server_url()}/api/v1/server_ops/arma/mods/out_of_date', json=payload) as request:
-            try:
-                request.raise_for_status()
-                response = await request.json()
-            except Exception as e:
-                print(f'Failed to get out of date mods: {e}')
-                raise
-
-            out_of_date_mods: list[dict[str, Any]] = response['mods_to_update']
+        async with session.get(f'{base_url}/mods/out_of_date', json={'mods': mods_to_check}) as request:
+            request.raise_for_status()
+            out_of_date_mods: list[dict[str, Any]] = (await request.json())['mods_to_update']
 
         print(f'Found {len(out_of_date_mods)} out-of-date mods')
-        if out_of_date_mods:
-            event = FoundOutOfDateMods(mods=out_of_date_mods)
-            await self.push_event(event.encoded_string(), event.data())
+        if not out_of_date_mods:
+            return
+
+        for mod in out_of_date_mods:
+            await self._try_update(session, base_url, mod)
+
+        event = FoundOutOfDateMods(mods=out_of_date_mods)
+        await self.push_event(event.encoded_string(), event.data())
+
+    @staticmethod
+    async def _try_update(session: aiohttp.ClientSession, base_url: str, mod: dict[str, Any]) -> None:
+        mod.setdefault('affected_servers', None)
+        mod['auto_update'] = 'deferred'
+        if not mod['affected_servers']:
+            return
+
+        try:
+            workshop_id = int(mod['workshop_id'])
+            async with session.post(f'{base_url}/mod/{workshop_id}/update_if_safe') as request:
+                request.raise_for_status()
+                result = await request.json()
+                mod['auto_update'] = result['auto_update']
+                if 'affected_servers' in result:
+                    mod['affected_servers'] = result['affected_servers']
+        except (aiohttp.ClientError, TimeoutError, KeyError, ValueError, TypeError) as e:
+            # Still notify about the mod, even if the update outcome could not be confirmed.
+            mod['auto_update'] = 'failed'
+            print(f'Could not confirm automatic update for {mod.get("workshop_id")}: {e}')

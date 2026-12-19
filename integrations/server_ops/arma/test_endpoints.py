@@ -1029,7 +1029,9 @@ async def test__server_status__checks_status_successfully(mocker, test_app, endp
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('suffix', ['', '_if_safe'])
 async def test__update_specific_mod__returns_404_for_unknown_workshop_id(
+    suffix,
     mocker,
     state,
     test_app,
@@ -1044,13 +1046,16 @@ async def test__update_specific_mod__returns_404_for_unknown_workshop_id(
     UserStore().assign_user_role(state, db_user_1, db_server_manager.name)
     mocker.patch('bw.server_ops.arma.endpoints.MODS', {})
 
-    response = await test_app.post(endpoint_update_specific_mod_url, headers=auth_header_1)
+    response = await test_app.post(f'{endpoint_update_specific_mod_url}{suffix}', headers=auth_header_1)
 
     assert response.status_code == 404
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('suffix,expected_kwargs', [('', {}), ('_if_safe', {'only_if_safe': True})])
 async def test__update_specific_mod__updates_matching_mod(
+    suffix,
+    expected_kwargs,
     mocker,
     state,
     test_app,
@@ -1071,11 +1076,19 @@ async def test__update_specific_mod__updates_matching_mod(
         return_value=WebResponse(200),
     )
 
-    response = await test_app.post(endpoint_update_specific_mod_url, headers=auth_header_1)
+    response = await test_app.post(f'{endpoint_update_specific_mod_url}{suffix}', headers=auth_header_1)
 
     assert response.status_code == 200
-    update_mods.assert_called_once()
-    assert update_mods.call_args.args[1] == [mock_mod_1]
+    update_mods.assert_awaited_once_with(state, [mock_mod_1], **expected_kwargs)
+
+
+@pytest.mark.asyncio
+async def test__update_specific_mod_if_safe__requires_server_manager(
+    test_app, db_session_1, endpoint_update_specific_mod_url, auth_header_1
+):
+    response = await test_app.post(f'{endpoint_update_specific_mod_url}_if_safe', headers=auth_header_1)
+
+    assert response.status_code == 403
 
 
 @pytest.mark.asyncio

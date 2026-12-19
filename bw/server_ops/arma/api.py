@@ -6,9 +6,9 @@ import os
 import shutil
 import tempfile
 import time
-from collections.abc import Collection, Iterable
+from collections.abc import Collection
+from contextlib import ExitStack
 from pathlib import Path
-from typing import Any
 
 from bw.converters import file_sha2, make_json_safe
 from bw.environment import ENVIRONMENT
@@ -18,8 +18,10 @@ from bw.error import (
     DuplicateModWorkshopID,
     ModAlreadyDefined,
     ModInvalidKind,
+    ModlistNotFound,
     ModMissingField,
     ModNotDefined,
+    NoProcessWithNameAndNamespace,
     NotFoundError,
     ServerConfigNotFound,
     SubprocessFailed,
@@ -43,6 +45,7 @@ from bw.server_ops.arma.mod_store import ModStore
 from bw.server_ops.arma.server import SERVER_MAP, Server, load_server_config_directory
 from bw.server_ops.arma.server_status import ServerState, ServerStatus
 from bw.server_ops.process.api import Arma3Api
+from bw.server_ops.process.status import Arma3HeadlessClientStatus, Arma3ServerStatus
 from bw.settings import GLOBAL_CONFIGURATION
 from bw.state import State
 from bw.subprocess.a3sb import a3sb
@@ -584,6 +587,38 @@ class ArmaApi:
         logger.info(f'Server updated in {time.time() - start:.2f} seconds')
         return await self.server_pid_status(state, server_name)
 
+    @staticmethod
+    def _servers_using_mods(mods: Collection[Mod]) -> list[Server]:
+        return [server for server in SERVER_MAP.values() if server.modlist().has_mods_from(mods)]
+
+    @staticmethod
+    def _mod_update_process_status(state: State, server: Server, process_api: Arma3Api) -> Arma3ServerStatus:
+        try:
+            return process_api.server_status(state, server)
+        except NoProcessWithNameAndNamespace:
+            # Configured servers that have never been started have no managed process row.
+            return Arma3ServerStatus(False, [Arma3HeadlessClientStatus(False) for _ in range(server.headless_client_count())])
+
+    async def _automatic_update_running_servers(
+        self, state: State, affected_servers: list[Server], process_api: Arma3Api
+    ) -> list[Server] | None:
+        running = [self._mod_update_process_status(state, server, process_api).running for server in affected_servers]
+        for server, is_running in zip(affected_servers, running, strict=True):
+            if not is_running:
+                continue
+            if not server.safe_for_mod_updates():
+                return None
+            status = (await self.server_steam_status('localhost', server.server_port() + 1)).raise_if_unsuccessful()
+            players = status.get('players')
+            if status.get('result') != 'success' or type(players) is not int or players != 0:
+                return None
+        # A server may have started while we were waiting for player counts.
+        if not affected_servers or running != [
+            self._mod_update_process_status(state, server, process_api).running for server in affected_servers
+        ]:
+            return None
+        return [server for server, is_running in zip(affected_servers, running, strict=True) if is_running]
+
     @define_api
     async def get_out_of_date_workshop_mods(self, state: State, mods: Collection[Mod]) -> JsonResponse:
         """
@@ -627,10 +662,23 @@ class ArmaApi:
         mods_to_update: list[SteamWorkshopDetails] = [
             steam_details[mod.workshop_id] for mod in ModStore().get_out_of_date_mods(state, steam_mods)
         ]
-        return JsonResponse({'mods_to_update': [mod.to_json() for mod in mods_to_update]})
+        configured_mods = {mod.workshop_id: mod for mod in mods}
+        results = []
+        for details in mods_to_update:
+            try:
+                affected_servers = sorted(
+                    server.server_name() for server in self._servers_using_mods([configured_mods[details.workshop_id]])
+                )
+            except ModlistNotFound as e:
+                logger.warning(f'Cannot determine affected servers for {details.workshop_id}: {e}')
+                affected_servers = None
+            results.append(details.to_json() | {'affected_servers': affected_servers})
+        return JsonResponse({'mods_to_update': results})
 
     @define_api
-    async def update_mods(self, state: State, mod_list: Iterable[Mod]) -> ChunkedResponse:
+    async def update_mods(
+        self, state: State, mod_list: Collection[Mod], *, only_if_safe: bool = False
+    ) -> ChunkedResponse | JsonResponse:
         """
         ### Update multiple mods and affected servers
 
@@ -667,7 +715,7 @@ class ArmaApi:
         # Error: WebResponse(status=500, reason='Server operation failed')
         ```
         """
-        logger.info(f'Updating {len(mod_list)} mod(s)')  # ty: ignore [invalid-argument-type]
+        logger.info(f'Updating {len(mod_list)} mod(s)')
         mod_workshop_id_map: dict[WorkshopId, Mod] = {
             mod.workshop_id: mod for mod in mod_list if not mod.manual_install and mod.workshop_id is not None
         }
@@ -683,22 +731,57 @@ class ArmaApi:
         logger.info(f'Found {len(mods_to_update)} mod(s) out of date with the Steam Workshop')
         logger.info('\n'.join([f'{mod.name} ({mod.workshop_id})' for mod in mods_to_update]))
 
-        affected_servers = [s for s in SERVER_MAP.values() if s.modlist().has_mods_from(mods_to_update)]
-        try:
-            stopped_servers = []
+        if only_if_safe and not mods_to_update:
+            return JsonResponse({'auto_update': 'not_updated'})
+
+        affected_servers = self._servers_using_mods(mods_to_update) if mods_to_update else []
+        server_names = sorted(server.server_name() for server in affected_servers)
+        process_api = Arma3Api()
+        if only_if_safe:
+            running = await self._automatic_update_running_servers(state, affected_servers, process_api)
+            # Server and modlist configuration may have reloaded while the player queries were in flight.
+            current_servers = self._servers_using_mods(mods_to_update)
+            if (
+                running is None
+                or current_servers != affected_servers
+                or any(not server.safe_for_mod_updates() for server in running)
+            ):
+                return JsonResponse(
+                    {'auto_update': 'deferred', 'affected_servers': sorted(server.server_name() for server in current_servers)}
+                )
+        else:
+            running = [
+                server for server in affected_servers if self._mod_update_process_status(state, server, process_api).running
+            ]
+
+        with ExitStack() as restart_servers:
+            for server in running:
+                if process_api.stop_server(state, server).running:
+                    raise BwServerError(f'Could not stop {server.server_name()} for mod update')
+                restart_servers.callback(process_api.start_server, state, server)
+
+            logger.info(f'Updating Arma mods for {", ".join(server_names)} via SteamCMD')
+            await self._download_workshop_mods(mods_to_update)
             for server in affected_servers:
-                is_running = Arma3Api().server_status(state, server).running
-                if is_running:
-                    stopped_servers.append(server)
-                    Arma3Api().stop_server(state, server)
-        except BwServerError as e:
-            logger.error(f'Failed to stop servers before updating mods: {e}')
-            for server in stopped_servers:
-                Arma3Api().start_server(state, server)
-            raise
+                self.deploy_mods(server.server_name()).raise_if_unsuccessful()
+                self.deploy_keys(server.server_name()).raise_if_unsuccessful()
 
-        logger.info(f'Stopped {len(stopped_servers)} for mod update')
+        # Record the new timestamps only once deployment succeeds.
+        ModStore().bulk_update_mods(state, out_of_date_steam_mods)
 
+        response = {
+            server.server_name(): make_json_safe(self._mod_update_process_status(state, server, process_api))
+            for server in affected_servers
+        }
+        updated_mods = [mod.to_json() for mod in out_of_date_steam_mods]
+        State.broker.publish(
+            ServerModUpdateEvent(servers=list(response), servers_with_results=list(response.values()), updated_mods=updated_mods)
+        )
+        if only_if_safe:
+            return JsonResponse({'auto_update': 'updated', 'affected_servers': server_names})
+        return chunk_json_response([{'affected_servers': response}, *updated_mods])
+
+    async def _download_workshop_mods(self, mods_to_update: list[Mod]) -> None:
         mod_install_directories: dict[Path, list[Mod]] = {}
         for mod in mods_to_update:
             if mod.manual_install:
@@ -708,8 +791,6 @@ class ArmaApi:
                 mod_install_directories[install_path] = []
             mod_install_directories[install_path].append(mod)
 
-        # update mods via SteamCMD
-        logger.info(f'Updating Arma mods for {", ".join([server.server_name() for server in affected_servers])} via SteamCMD')
         for install_path, mods in mod_install_directories.items():
             batch_n = 10
             batch_count = math.ceil(len(mods) / batch_n)
@@ -750,37 +831,8 @@ class ArmaApi:
                     if os.path.exists(temp_file_path):
                         os.remove(temp_file_path)
 
-        for server in affected_servers:
-            (self.deploy_mods(server.server_name())).raise_if_unsuccessful()
-            (self.deploy_keys(server.server_name())).raise_if_unsuccessful()
-
-        for server in stopped_servers:
-            Arma3Api().start_server(state, server)
-
-        # we compare mods against this record if they are out of date, so we need  to update once mods deployed successfully
-        ModStore().bulk_update_mods(state, out_of_date_steam_mods)
-
-        response: list[tuple[str, dict[str, Any]]] = [
-            (server.server_name(), (await self.server_pid_status(state, server.server_name())).contained_json)
-            for server in affected_servers
-        ]
-        updated_mods = [mod.to_json() for mod in out_of_date_steam_mods]
-        State.broker.publish(
-            ServerModUpdateEvent(
-                servers=[server.server_name() for server in affected_servers],
-                servers_with_results=[results for _, results in response],
-                updated_mods=updated_mods,
-            )
-        )
-        return chunk_json_response(
-            [
-                {'affected_servers': {server_name: server_status for server_name, server_status in response}},
-                *updated_mods,
-            ]
-        )
-
     @define_api
-    async def update_server_mods(self, state: State, server_name: str) -> ChunkedResponse:
+    async def update_server_mods(self, state: State, server_name: str) -> ChunkedResponse | JsonResponse:
         """
         ### Update mods for a specific Arma server
 
