@@ -1,29 +1,29 @@
 {% macro summary(session) %}
-    <div class="mission-header">
-        {% if logged_in %}<span class="mission-card-view">View</span>{% endif %}
-        <h2><time datetime="{{ session.start_date[:10] }}">{{ session.start_date[:10] }}</time></h2>
-    </div>
-    <div class="mission-info session-card-info">
-        <p>Playercount: {% if session.observed_peak_players is not none %}{{ session.observed_peak_players }} players{% else %}not recorded{% endif %}</p>
-        <p>{{ session.mission_titles|join(', ') if session.mission_titles else 'No missions recorded.' }}</p>
-    </div>
+<div class="mission-header">
+    {% if logged_in %}<span class="mission-card-view">View</span>{% endif %}
+    <h2><time datetime="{{ session.start_date[:10] }}">{{ session.start_date[:10] }}</time></h2>
+</div>
+<div class="mission-info session-card-info">
+    <p>Playercount: {% if session.observed_peak_players is not none %}{{ session.observed_peak_players }} players{% else
+        %}not recorded{% endif %}</p>
+    <p>{{ session.mission_titles|join(', ') if session.mission_titles else 'No missions recorded.' }}</p>
+</div>
 {% endmacro %}
 
 <h1>Sessions</h1>
 {% if sessions %}
-<ul class="mission-list session-cards">
+<div class="mission-list">
     {% for session in sessions %}
-    <li>
-        {% if logged_in %}
-        <a class="mission-card" href="/sessions/{{ session.id }}" hx-get="/sessions/{{ session.id }}" hx-target="#view" hx-push-url="true">
-            {{ summary(session) }}
-        </a>
-        {% else %}
-        <div class="mission-card">{{ summary(session) }}</div>
-        {% endif %}
-    </li>
+    {% if logged_in %}
+    <a class="mission-card" href="/sessions/{{ session.id }}" hx-get="/sessions/{{ session.id }}" hx-target="#view"
+        hx-push-url="true">
+        {{ summary(session) }}
+    </a>
+    {% else %}
+    <div class="mission-card">{{ summary(session) }}</div>
+    {% endif %}
     {% endfor %}
-</ul>
+</div>
 {% else %}
 <p>{% if page == 1 %}No finished sessions yet.{% else %}No more sessions.{% endif %}</p>
 {% endif %}
