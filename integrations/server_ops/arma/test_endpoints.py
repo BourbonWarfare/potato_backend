@@ -1321,26 +1321,17 @@ async def test__events_page__requires_authentication(test_app):
     """Test that the Arma events frontend requires a logged-in session."""
     response = await test_app.get('/server_ops/arma/events')
 
-    html = await response.get_data(as_text=True)
-
     assert response.status_code == 303
-    assert response.content_type.startswith('text/plain')
-    assert html
+    assert response.headers['Location'] == '/auth/login'
 
 
 @pytest.mark.asyncio
-async def test__events_page__requires_manage_server_role(
-    state, test_app, db_user_1, db_session_1, auth_header_1, db_server_manager
-):
+async def test__events_page__requires_manage_server_role(test_app, db_session_1, auth_header_1):
     """Test that the Arma events frontend requires the server manager role."""
-    UserStore().assign_user_role(state, db_user_1, db_server_manager.name)
     response = await test_app.get('/server_ops/arma/events', headers=auth_header_1)
 
-    html = await response.get_data(as_text=True)
-
-    assert response.status_code == 200
+    assert response.status_code == 403
     assert response.content_type.startswith('text/html')
-    assert html
 
 
 @pytest.mark.asyncio
