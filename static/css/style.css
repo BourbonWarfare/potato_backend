@@ -309,36 +309,16 @@ button:hover {
 }
 
 .session-cards {
-    display: grid;
-    gap: 10px;
-    max-width: 640px;
     padding: 0;
     list-style: none;
 }
 
-.session-card {
-    display: block;
-    padding: 12px 16px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-primary);
-    text-transform: none;
-    letter-spacing: normal;
-    overflow-wrap: anywhere;
+.session-cards > li {
+    width: min(100%, 1180px);
 }
 
-.session-card h2 {
-    margin: 0 0 4px;
-    font-size: 1.1rem;
-}
-
-.session-card p {
-    margin: 4px 0 0;
-}
-
-a.session-card:hover,
-a.session-card:focus-visible {
-    border-color: var(--accent);
+.session-cards .mission-header > h2:only-child {
+    grid-column: 1 / -1;
 }
 
 .session-mission {
@@ -439,6 +419,11 @@ a.session-card:focus-visible {
     border: 1px solid var(--border);
     border-left: 6px solid var(--accent);
     background-color: var(--surface);
+}
+
+.session-card-info {
+    grid-template-columns: max-content minmax(0, 1fr);
+    overflow-wrap: anywhere;
 }
 
 .mission-info>p {
@@ -1224,6 +1209,7 @@ a.session-card:focus-visible {
     }
 
     .mission-info,
+    .session-card-info,
     .mission-form-grid,
     .mission-test-result-card,
     .profile-card-row,

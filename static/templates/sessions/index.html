@@ -1,24 +1,25 @@
 {% macro summary(session) %}
-    <h2><time datetime="{{ session.start_date[:10] }}">{{ session.start_date[:10] }}</time></h2>
-    <p>Observed peak: {% if session.observed_peak_players is not none %}{{ session.observed_peak_players }} players{% else %}not recorded{% endif %}</p>
-    {% if session.mission_titles %}
-        <p>{{ session.mission_titles|join(', ') }}</p>
-    {% else %}
-        <p>No missions recorded.</p>
-    {% endif %}
+    <div class="mission-header">
+        {% if logged_in %}<span class="mission-card-view">View</span>{% endif %}
+        <h2><time datetime="{{ session.start_date[:10] }}">{{ session.start_date[:10] }}</time></h2>
+    </div>
+    <div class="mission-info session-card-info">
+        <p>Observed peak: {% if session.observed_peak_players is not none %}{{ session.observed_peak_players }} players{% else %}not recorded{% endif %}</p>
+        <p>{{ session.mission_titles|join(', ') if session.mission_titles else 'No missions recorded.' }}</p>
+    </div>
 {% endmacro %}
 
 <h1>Sessions</h1>
 {% if sessions %}
-<ul class="session-cards">
+<ul class="mission-list session-cards">
     {% for session in sessions %}
     <li>
         {% if logged_in %}
-        <a class="session-card" href="/sessions/{{ session.id }}" hx-get="/sessions/{{ session.id }}" hx-target="#view" hx-push-url="true">
+        <a class="mission-card" href="/sessions/{{ session.id }}" hx-get="/sessions/{{ session.id }}" hx-target="#view" hx-push-url="true">
             {{ summary(session) }}
         </a>
         {% else %}
-        <div class="session-card">{{ summary(session) }}</div>
+        <div class="mission-card">{{ summary(session) }}</div>
         {% endif %}
     </li>
     {% endfor %}
