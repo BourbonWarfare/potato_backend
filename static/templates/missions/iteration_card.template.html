@@ -21,7 +21,7 @@
     <h4>Reviews</h4>
     {% if reviews %}
         {% for review in reviews %}
-            <div class="mission-review-card mission-review-card-{{ review.status|lower }}">
+            <div class="mission-review">
                 <p><b>{{ review.status }}</b> on {{ review.date_tested }}</p>
                 <p>{{ review.cosigns }} cosign{% if review.cosigns != 1 %}s{% endif %}</p>
                 {% if review.notes %}

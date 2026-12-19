@@ -5,10 +5,7 @@
     </nav>
 
     <header class="arma-event-detail-heading">
-        <div>
-            <p class="eyebrow">Arma Event</p>
-            <h1>{{ event.tag }}</h1>
-        </div>
+        <h1>{{ event.tag }}</h1>
         <time datetime="{{ event.creation_date }}">{{ event.creation_date_human }}</time>
     </header>
 
@@ -16,10 +13,6 @@
         <div>
             <span>Server</span>
             <strong>{{ event.server }}</strong>
-        </div>
-        <div>
-            <span>Tag</span>
-            <strong class="arma-event-tag">{{ event.tag }}</strong>
         </div>
         <div>
             <span>Event ID</span>

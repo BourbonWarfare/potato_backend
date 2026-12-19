@@ -1,6 +1,9 @@
-<h1>Welcome to the Bourbon Warfare Hub</h1>
-<p>
-    This website is a placeholder. In the future you will be able to: view, upload, and
-    test missions; manage your Bourbon Warfare account; trade your Bourbon Bux; and some
-    other things, probably.
-<p>
+<h1>Bourbon Warfare Hub</h1>
+<ul>
+    <li><a href="/missions/" hx-get="/missions/" hx-target="#view" hx-push-url="true">Browse missions</a></li>
+    {% if logged_in %}
+        <li><a href="/user/profile" hx-get="/user/profile" hx-target="#view" hx-push-url="true">Manage your account</a></li>
+    {% else %}
+        <li><a href="/auth/login" hx-get="/auth/login" hx-target="#view" hx-push-url="true">Sign in</a></li>
+    {% endif %}
+</ul>

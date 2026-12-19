@@ -487,13 +487,17 @@ button:hover {
 
 .mission-detail-section,
 .mission-iteration-card,
-.mission-review-card,
 .mission-test-info-card,
 .mission-test-form-card {
     padding: 22px 26px;
     margin-bottom: 18px;
     border: 1px solid var(--border);
     background: var(--surface);
+}
+
+.mission-review {
+    border-top: 1px solid var(--border);
+    padding-block: 12px;
 }
 
 .mission-test-info-card {
@@ -691,15 +695,6 @@ button:hover {
     color: var(--text-primary);
 }
 
-.profile-gutter-nav .profile-gutter-disabled {
-    cursor: not-allowed;
-    opacity: 0.62;
-}
-
-.profile-gutter-nav .profile-gutter-danger {
-    color: var(--error-text);
-}
-
 .profile-header {
     display: flex;
     justify-content: space-between;
@@ -717,21 +712,8 @@ button:hover {
     font-size: 2rem;
 }
 
-.profile-kicker,
 .profile-muted-id {
     color: var(--text-secondary);
-}
-
-.profile-kicker {
-    margin-bottom: 6px;
-    color: var(--accent);
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-}
-
-.profile-muted-id {
     opacity: 0.55;
     font-size: 0.82rem;
 }
@@ -765,17 +747,6 @@ button:hover {
     color: var(--error-text);
 }
 
-.profile-pill {
-    display: inline-block;
-    padding: 6px 12px;
-    margin-bottom: 10px;
-    border: 1px solid var(--accent);
-    border-radius: 999px;
-    color: var(--accent);
-    font-weight: 700;
-    text-transform: uppercase;
-}
-
 .profile-card-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -795,26 +766,6 @@ button:hover {
     border-left-width: 6px;
 }
 
-.profile-disabled-card {
-    border-left-color: var(--text-secondary);
-    opacity: 0.8;
-}
-
-.profile-danger-card {
-    border-left-color: var(--error);
-    background: linear-gradient(135deg, var(--surface), color-mix(in srgb, var(--error) 7%, var(--surface)));
-}
-
-.profile-link-options {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(160px, 1fr));
-    gap: 12px;
-}
-
-.profile-link-options button {
-    max-width: none;
-}
-
 .profile-card-heading {
     margin-bottom: 18px;
 }
@@ -827,10 +778,6 @@ button:hover {
 
 .profile-card-heading p {
     margin-bottom: 0;
-}
-
-.profile-danger-card h2 {
-    color: var(--error-text);
 }
 
 .profile-stat-grid {
@@ -915,8 +862,7 @@ button:hover {
     font-weight: 600;
 }
 
-.profile-form button:disabled,
-.profile-link-options button:disabled {
+.profile-form button:disabled {
     cursor: not-allowed;
     opacity: 0.55;
 }
@@ -1236,7 +1182,6 @@ button:hover {
     .mission-test-result-card,
     .profile-card-row,
     .profile-stat-grid,
-    .profile-link-options,
     .profile-form {
         grid-template-columns: 1fr;
     }
@@ -1284,7 +1229,6 @@ button:hover {
     .profile-card,
     .mission-detail-section,
     .mission-iteration-card,
-    .mission-review-card,
     .mission-test-info-card,
     .mission-test-form-card {
         padding: 20px 18px;
@@ -1385,7 +1329,6 @@ button:hover {
 
     .mission-detail-section,
     .mission-iteration-card,
-    .mission-review-card,
     .mission-test-info-card,
     .mission-test-form-card,
     .profile-card {
@@ -1584,16 +1527,6 @@ button:hover {
 .arma-event-detail-heading time {
     color: var(--text-secondary);
     white-space: nowrap;
-}
-
-.arma-event-detail-heading .eyebrow {
-    width: auto;
-    margin: 0 0 6px;
-    color: var(--accent);
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
 }
 
 .arma-event-detail-meta {

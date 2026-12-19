@@ -31,11 +31,11 @@
         <section class="mission-test-form-card mission-test-result-card">
             <div class="mission-test-form-intro">
                 <h2>Overall result</h2>
-                <p><i>Generated reports resolve this from section pass/fail values. For now, pick the submitted review result.</i></p>
             </div>
             <label>
                 Result
-                <select name="status">
+                <select name="status" required>
+                    <option value="" selected disabled>Select a result</option>
                     {% for status in statuses %}
                         <option value="{{ status }}">{{ status }}</option>
                     {% endfor %}
@@ -46,12 +46,13 @@
         <section class="mission-test-form-card">
             <div class="mission-test-form-intro">
                 <h2>Briefing and slotting</h2>
-                <p>Matches the report's mission summary, player-count, and briefing checklist areas.</p>
+                <p>Can players understand the briefing and find the right slots?</p>
             </div>
             <div class="mission-form-grid">
                 <label>
                     Briefing clarity
                     <select name="briefing_clarity">
+                        <option value="">Not checked</option>
                         <option value="clear">Clear</option>
                         <option value="minor_issues">Minor issues</option>
                         <option value="needs_work">Needs work</option>
@@ -60,6 +61,7 @@
                 <label>
                     Slotting / ORBAT
                     <select name="slotting_orbat">
+                        <option value="">Not checked</option>
                         <option value="valid">Valid</option>
                         <option value="minor_issues">Minor issues</option>
                         <option value="broken">Broken</option>
@@ -68,19 +70,20 @@
             </div>
             <label class="mission-form-wide">
                 Briefing notes
-                <textarea name="briefing_notes" rows="4" placeholder="Dummy field for pasted briefing / slotting findings"></textarea>
+                <textarea name="briefing_notes" rows="4"></textarea>
             </label>
         </section>
 
         <section class="mission-test-form-card">
             <div class="mission-test-form-intro">
                 <h2>Loadouts and assets</h2>
-                <p>Covers custom player loadouts, vehicle loadouts, armor testing output, and asset availability.</p>
+                <p>Check that players and vehicles have the equipment they need.</p>
             </div>
             <div class="mission-form-grid">
                 <label>
                     Player loadouts
                     <select name="player_loadouts">
+                        <option value="">Not checked</option>
                         <option value="valid">Valid</option>
                         <option value="minor_issues">Minor issues</option>
                         <option value="broken">Broken</option>
@@ -89,6 +92,7 @@
                 <label>
                     Vehicle loadouts / armor
                     <select name="vehicle_loadouts_armor">
+                        <option value="">Not checked</option>
                         <option value="valid">Valid</option>
                         <option value="minor_issues">Minor issues</option>
                         <option value="broken">Broken</option>
@@ -97,19 +101,20 @@
             </div>
             <label class="mission-form-wide">
                 Loadout / asset notes
-                <textarea name="loadout_asset_notes" rows="4" placeholder="Dummy field for pasted loadout or armor findings"></textarea>
+                <textarea name="loadout_asset_notes" rows="4"></textarea>
             </label>
         </section>
 
         <section class="mission-test-form-card">
             <div class="mission-test-form-intro">
                 <h2>Gameplay flow</h2>
-                <p>Captures objectives, triggers, win/loss endings, safe start, timing, and balance notes.</p>
+                <p>Check that objectives and endings work and the timing feels right.</p>
             </div>
             <div class="mission-form-grid">
                 <label>
                     Objectives and endings
                     <select name="objectives_endings">
+                        <option value="">Not checked</option>
                         <option value="valid">Valid</option>
                         <option value="minor_issues">Minor issues</option>
                         <option value="broken">Broken</option>
@@ -118,6 +123,7 @@
                 <label>
                     Timing and balance
                     <select name="timing_balance">
+                        <option value="">Not checked</option>
                         <option value="looks_good">Looks good</option>
                         <option value="minor_issues">Minor issues</option>
                         <option value="needs_work">Needs work</option>
@@ -126,19 +132,20 @@
             </div>
             <label class="mission-form-wide">
                 Gameplay notes
-                <textarea name="gameplay_notes" rows="4" placeholder="Dummy field for pasted gameplay-flow findings"></textarea>
+                <textarea name="gameplay_notes" rows="4"></textarea>
             </label>
         </section>
 
         <section class="mission-test-form-card">
             <div class="mission-test-form-intro">
                 <h2>Technical checks</h2>
-                <p>Maps to custom scripting, modules, Zeus/admin support, performance, errors, and JIP concerns.</p>
+                <p>Note script errors, performance problems, or issues for players joining in progress.</p>
             </div>
             <div class="mission-form-grid">
                 <label>
                     Scripts / triggers
                     <select name="scripts_triggers">
+                        <option value="">Not checked</option>
                         <option value="valid">Valid</option>
                         <option value="minor_issues">Minor issues</option>
                         <option value="broken">Broken</option>
@@ -147,6 +154,7 @@
                 <label>
                     Performance / errors
                     <select name="performance_errors">
+                        <option value="">Not checked</option>
                         <option value="valid">Valid</option>
                         <option value="minor_issues">Minor issues</option>
                         <option value="broken">Broken</option>
@@ -155,18 +163,17 @@
             </div>
             <label class="mission-form-wide">
                 Technical notes
-                <textarea name="technical_notes" rows="4" placeholder="Dummy field for pasted technical findings"></textarea>
+                <textarea name="technical_notes" rows="4"></textarea>
             </label>
         </section>
 
         <section class="mission-test-form-card">
             <div class="mission-test-form-intro">
-                <h2>Other considerations</h2>
-                <p>The SQF report has an explicit other-considerations section and appends armor output here when needed.</p>
+                <h2>Other feedback</h2>
             </div>
             <label class="mission-form-wide">
-                General feedback from mission tester
-                <textarea name="notes" rows="7" placeholder="General testing feedback"></textarea>
+                Notes
+                <textarea name="notes" rows="7"></textarea>
             </label>
         </section>
 

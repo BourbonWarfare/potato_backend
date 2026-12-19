@@ -1,5 +1,5 @@
 import aiofiles
-from quart import Blueprint, Quart
+from quart import Blueprint, Quart, render_template_string
 
 from bw.auth.endpoints import define_auth, define_group, define_profile_html, define_user
 from bw.auth.endpoints import define_html as define_auth_html
@@ -61,8 +61,8 @@ def define(app: Quart):
 
     @html_blueprint.get('/')
     @html_endpoint(template_path='home.html', title='Bourbon Warfare Hub')
-    async def homepage(html: str) -> str:
-        return html
+    async def homepage(html: str, logged_in: bool) -> str:
+        return await render_template_string(html, logged_in=logged_in)
 
     html_parts_blueprint = Blueprint('bw_frontend_parts', __name__, url_prefix='/html')
 

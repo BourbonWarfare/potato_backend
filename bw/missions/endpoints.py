@@ -13,7 +13,7 @@ from bw.error import ServerConfigNotFound
 from bw.missions.api import MissionsApi, TestApi
 from bw.missions.test_status import TestStatus
 from bw.models.auth import User
-from bw.response import JsonResponse, WebResponse
+from bw.response import BadRequest, JsonResponse, WebResponse
 from bw.server_ops.arma.server import SERVER_MAP
 from bw.state import State
 from bw.web_utils import form_endpoint, html_endpoint, json_endpoint, load_template_from_disk, url_endpoint
@@ -275,6 +275,11 @@ def define_html(frontend: Blueprint, parts: Blueprint):
         notes: str = '',
         **section_values: str,
     ) -> WebResponse:
+        try:
+            review_status = TestStatus(status)
+        except ValueError:
+            return BadRequest('Select a review result.')
+
         review_notes = {key: value for key, value in section_values.items() if value}
         if notes:
             review_notes['notes'] = notes
@@ -283,7 +288,7 @@ def define_html(frontend: Blueprint, parts: Blueprint):
             State.state,
             tester=session_user,
             iteration_uuid=iteration_uuid,
-            status=TestStatus(status),
+            status=review_status,
             notes=review_notes,
         )
         return redirect(f'/missions/{mission_uuid}#iteration-{iteration_uuid}')

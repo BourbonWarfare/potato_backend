@@ -5,6 +5,7 @@ from sqlalchemy import insert
 
 from bw.auth.group import GroupStore
 from bw.auth.permissions import Permissions
+from bw.missions.tests import TestStore
 from bw.models.auth import Session
 from integrations.fixtures import test_app
 from integrations.missions.fixtures import (
@@ -91,6 +92,33 @@ class TestMissionFrontendEndpoints:
         assert response.status_code == 200
         assert response.content_type.startswith('text/html')
         assert html
+
+    @pytest.mark.asyncio
+    async def test__submit_iteration_test__stores_only_completed_checks(
+        self, state, test_app, db_mission_session, mission_session_token, db_mission_test_group, db_mission_1, db_iteration_1
+    ):
+        response = await test_app.post(
+            f'/api/v1/html/missions/{db_mission_1.uuid}/iterations/{db_iteration_1.uuid}/test',
+            headers={'Authorization': f'Bearer {mission_session_token}'},
+            form={'status': 'Passed', 'briefing_clarity': '', 'slotting_orbat': 'minor_issues', 'notes': 'Slots need labels'},
+        )
+
+        assert response.status_code == 302
+        (review,) = TestStore().iteration_reviews(state, db_iteration_1)
+        assert review.notes == {'slotting_orbat': 'minor_issues', 'notes': 'Slots need labels'}
+
+    @pytest.mark.asyncio
+    async def test__submit_iteration_test__requires_a_review_result(
+        self, state, test_app, db_mission_session, mission_session_token, db_mission_test_group, db_mission_1, db_iteration_1
+    ):
+        response = await test_app.post(
+            f'/api/v1/html/missions/{db_mission_1.uuid}/iterations/{db_iteration_1.uuid}/test',
+            headers={'Authorization': f'Bearer {mission_session_token}'},
+            form={'status': ''},
+        )
+
+        assert response.status_code == 400
+        assert not TestStore().iteration_reviews(state, db_iteration_1)
 
 
 class TestMissionTestingApiEndpoints:
