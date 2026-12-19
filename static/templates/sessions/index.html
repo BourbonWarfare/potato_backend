@@ -1,0 +1,16 @@
+<h1>Sessions</h1>
+{% if sessions %}
+<ul>
+    {% for session in sessions %}
+    <li><a href="/sessions/{{ session.id }}" hx-get="/sessions/{{ session.id }}" hx-target="#view" hx-push-url="true">
+        <time datetime="{{ session.start_date }}">{{ session.start_date[:10] }} · {{ session.start_date[11:16] }}</time>
+    </a></li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>{% if page == 1 %}No finished sessions yet.{% else %}No more sessions.{% endif %}</p>
+{% endif %}
+<nav aria-label="Session pages">
+    {% if page > 1 %}<a href="/sessions/?page={{ page - 1 }}">Newer sessions</a>{% endif %}
+    {% if has_more %}<a href="/sessions/?page={{ page + 1 }}">Older sessions</a>{% endif %}
+</nav>

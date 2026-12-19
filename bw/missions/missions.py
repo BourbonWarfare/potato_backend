@@ -469,7 +469,13 @@ class MissionStore:
 
 class MissionHistoryStore:
     def add_played_mission(
-        self, state: State, mission: Mission, iteration: Iteration, session: Session, orbat: Orbat
+        self,
+        state: State,
+        mission: Mission,
+        iteration: Iteration,
+        session: Session,
+        orbat: Orbat,
+        final_orbat: Orbat | None = None,
     ) -> PlayedMission:
         with state.Session.begin() as db_session:
             played = PlayedMission(
@@ -477,6 +483,7 @@ class MissionHistoryStore:
                 iteration_id=iteration.id,
                 mission_id=mission.id,
                 orbat=make_json_safe(orbat),
+                final_orbat=make_json_safe(final_orbat) if final_orbat is not None else None,
             )
             db_session.add(played)
             db_session.flush()

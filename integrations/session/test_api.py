@@ -8,6 +8,7 @@ from bw.error import NoSessionsRegistered, SessionAlreadyEnded, SessionDoesNotEx
 from bw.response import BadRequest, Created, JsonResponse, Ok
 from bw.session.api import SessionApi
 from bw.session.orbat import Group, Individual, Orbat
+from bw.state import State
 from integrations.fixtures import test_app
 
 
@@ -181,7 +182,9 @@ async def test__finish_mission__happy_path__played_mission_created(
 
     assert isinstance(response, Created)
     assert response.status_code == 201
-    add_played_mission.assert_called_once()
+    add_played_mission.assert_called_once_with(
+        State.state, fake_mission, fake_iteration, fake_session, orbat_above_cutoff, orbat_above_cutoff
+    )
     publish.assert_called_once()
     assert publish.call_args.args[0].iteration == fake_iteration.uuid
 

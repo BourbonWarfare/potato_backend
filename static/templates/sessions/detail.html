@@ -1,0 +1,37 @@
+{% macro show_orbat(groups) %}
+    {% if groups %}
+        <dl>
+        {% for group in groups %}
+            <dt>{{ group.side }} · {{ group.name }}</dt>
+            <dd>{{ group.members|join(', ') }}</dd>
+        {% endfor %}
+        </dl>
+    {% else %}
+        <p>{% if groups is none %}No snapshot recorded.{% else %}No players recorded.{% endif %}</p>
+    {% endif %}
+{% endmacro %}
+
+<p><a href="/sessions/" hx-get="/sessions/" hx-target="#view" hx-push-url="true">← All sessions</a></p>
+<h1>Session · <time datetime="{{ session.start_date }}">{{ session.start_date[:10] }} · {{ session.start_date[11:16] }}</time></h1>
+
+<h2>Session ORBAT</h2>
+<p>Players are shown in their last recorded group in this session.</p>
+{{ show_orbat(session.orbat) }}
+
+<h2>Missions played</h2>
+{% for mission in session.missions %}
+    <article>
+        <h3><a href="/missions/{{ mission.mission_id }}#iteration-{{ mission.iteration_id }}">{{ mission.title }}</a></h3>
+        <p>{{ mission.map }} · {{ mission.mission_type }}{% if mission.observed_peak_players is not none %} · {{ mission.observed_peak_players }} players at observed peak{% endif %}</p>
+        <details>
+            <summary>Starting ORBAT</summary>
+            {{ show_orbat(mission.starting_orbat) }}
+        </details>
+        <details>
+            <summary>Final ORBAT</summary>
+            {{ show_orbat(mission.final_orbat) }}
+        </details>
+    </article>
+{% else %}
+    <p>No missions recorded.</p>
+{% endfor %}

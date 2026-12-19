@@ -52,7 +52,7 @@ class SessionApi:
                 State.state, mission, f'{mission_name_with_version}.{mission_map}'
             )
 
-            MissionHistoryStore().add_played_mission(State.state, mission, iteration, session, starting_orbat)
+            MissionHistoryStore().add_played_mission(State.state, mission, iteration, session, starting_orbat, final_orbat)
 
             State.broker.publish(
                 MissionEndedEvent(

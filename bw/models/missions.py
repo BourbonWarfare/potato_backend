@@ -77,11 +77,12 @@ class PlayedMission(Base):
     __tablename__ = 'played_missions'
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    session_id: Mapped[int] = mapped_column(ForeignKey('arma_sessions.id', name='session_mission_played_in'))
+    session_id: Mapped[int] = mapped_column(ForeignKey('arma_sessions.id', name='session_mission_played_in'), index=True)
     iteration_id: Mapped[int] = mapped_column(ForeignKey(Iteration.id, name='iteration_played_in_session'))
     mission_id: Mapped[int] = mapped_column(ForeignKey(Mission.id, name='mission_played_in_session'))
     play_date: Mapped[datetime.datetime] = mapped_column(server_default=func.current_timestamp())
     orbat: Mapped[dict] = mapped_column(JSON)
+    final_orbat: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class PassedMission(Base):

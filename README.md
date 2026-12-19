@@ -32,6 +32,29 @@ Architecture diagrams live in [`arch/`](./arch).
 - Loopback-only API under `/api/local/*` for trusted same-host callers.
 - HTML routes under `/` for the OAuth callback flow.
 
+## Session history and attendance
+
+Signed-in users can browse completed sessions under `/sessions/`. The session ORBAT combines recorded mission snapshots,
+showing each player in their last recorded group. Each played mission shows its starting and final ORBAT, if available.
+History responses omit Steam IDs. Apply the Alembic migration before deploying the history reader and updated mission writer.
+
+Backend consumers can use these authenticated routes (existing session management routes are unchanged):
+
+- `GET /api/v1/session/history?page=1` — newest-first completed sessions, with `has_more` for pagination.
+- `GET /api/v1/session/history/{session_id}` — session roster and played-mission snapshots.
+- `GET /api/v1/session/history/{session_id}/attendance` — the anchor session's observed peak and rolling 4- and 8-session
+  averages in `attendance.overall`, `attendance.coop`, and `attendance.tvt`. Use the session ID from the mission-end event;
+  `finished: false` means the result is provisional and can change as more missions finish.
+
+Each average uses one observed peak per session, not an average across missions or a sum of different rosters. Older
+in-progress sessions are excluded. The overall window uses consecutive finished predecessors; a missing observation leaves
+that window unavailable (`null`). Category windows use sessions with a recorded mission of that category and are only
+reported if the anchor also has that category. A mixed session can contribute to both series. Incomplete windows are `null`.
+
+Peaks are the maximum of the stored start/end snapshots, not a continuously sampled server maximum. Earlier missions have
+only starting snapshots. Missions the ingestion API did not record (such as unrecognized or below-cutoff missions) are not
+included; use that limitation when interpreting the averages for voting thresholds.
+
 ## Building and running
 
 See [BUILDING.md](./BUILDING.md) for local setup, tests, migrations, cron, and the production runbook.
