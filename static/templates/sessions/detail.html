@@ -17,27 +17,27 @@
     {% endif %}
 {% endmacro %}
 
-<p><a href="/sessions/" hx-get="/sessions/" hx-target="#view" hx-push-url="true">← All sessions</a></p>
-<h1>Session · <time datetime="{{ session.start_date[:10] }}">{{ session.start_date[:10] }}</time></h1>
+<div class="mission-detail">
+    <p><a href="/sessions/" hx-get="/sessions/" hx-target="#view" hx-push-url="true">← All sessions</a></p>
+    <header class="mission-detail-header">
+        <h1>Session · <time datetime="{{ session.start_date[:10] }}">{{ session.start_date[:10] }}</time></h1>
+    </header>
 
-<h2>Session ORBAT</h2>
-<p>Players are shown in their last recorded group in this session.</p>
-{{ show_orbat(session.orbat) }}
-
-<h2>Missions played</h2>
-{% for mission in session.missions %}
-    <article class="session-mission">
-        <h3><a href="/missions/{{ mission.mission_id }}?{{ {'server': mission.server}|urlencode }}#iteration-{{ mission.iteration_id }}">{{ mission.title }}</a></h3>
-        <p>{{ mission.map }} · {{ mission.mission_type }}{% if mission.observed_peak_players is not none %} · Playercount: {{ mission.observed_peak_players }}{% endif %}</p>
-        <details open>
-            <summary>Starting ORBAT</summary>
-            {{ show_orbat(mission.starting_orbat) }}
-        </details>
-        <details>
-            <summary>Final ORBAT</summary>
-            {{ show_orbat(mission.final_orbat) }}
-        </details>
-    </article>
-{% else %}
-    <p>No missions recorded.</p>
-{% endfor %}
+    <h2>Missions played</h2>
+    {% for mission in session.missions %}
+        <article class="mission-iteration-card session-mission">
+            <h3><a href="/missions/{{ mission.mission_id }}?{{ {'server': mission.server}|urlencode }}#iteration-{{ mission.iteration_id }}">{{ mission.title }}</a></h3>
+            <p>{{ mission.map }} · {{ mission.mission_type }}{% if mission.observed_peak_players is not none %} · Playercount: {{ mission.observed_peak_players }}{% endif %}</p>
+            <details open>
+                <summary>Starting ORBAT</summary>
+                {{ show_orbat(mission.starting_orbat) }}
+            </details>
+            <details>
+                <summary>Final ORBAT</summary>
+                {{ show_orbat(mission.final_orbat) }}
+            </details>
+        </article>
+    {% else %}
+        <p class="mission-detail-section">No missions recorded.</p>
+    {% endfor %}
+</div>

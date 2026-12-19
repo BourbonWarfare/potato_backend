@@ -35,8 +35,8 @@ Architecture diagrams live in [`arch/`](./arch).
 ## Session history and attendance
 
 Anyone can browse completed sessions under `/sessions/` and see start dates, observed peaks, and recorded mission titles.
-Signed-in users can open session details. The session ORBAT shows each player in their last recorded group; played missions
-link to their mission pages and show starting and final ORBATs, where available, grouped by side.
+Signed-in users can open session details. Played missions link to their mission pages and show starting and final ORBATs,
+where available, grouped by side.
 History responses omit Steam IDs. Apply the Alembic migration before deploying the history reader and updated mission writer.
 
 Backend consumers can use these authenticated routes (existing session management routes are unchanged):
