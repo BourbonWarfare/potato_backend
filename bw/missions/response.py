@@ -2,12 +2,19 @@ import datetime
 import uuid
 from dataclasses import dataclass
 
+from bw.missions.category import MissionCategory
+
 
 @dataclass
 class MissionTypeResponse:
     name: str
     signoffs_required: int
     tag: int
+
+
+@dataclass
+class MissionTypeCatalogEntry(MissionTypeResponse):
+    category: MissionCategory
 
 
 @dataclass

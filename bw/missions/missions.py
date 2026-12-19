@@ -12,6 +12,7 @@ from bw.error import (
     NoMissionTypeWithName,
     NoMissionTypeWithTag,
 )
+from bw.missions.category import MissionCategory
 from bw.models.auth import User
 from bw.models.missions import Iteration, Mission, MissionType, PlayedMission
 from bw.models.session import Session
@@ -20,7 +21,21 @@ from bw.state import State
 
 
 class MissionTypeStore:
-    def create_mission_type(self, state: State, name: str, signoff_requirement: int, tag: int) -> MissionType:
+    def list_mission_types(self, state: State) -> list[MissionType]:
+        with state.Session.begin() as session:
+            mission_types = list(session.scalars(select(MissionType).order_by(MissionType.numeric_tag)))
+            session.expunge_all()
+            return mission_types
+
+    def create_mission_type(
+        self,
+        state: State,
+        name: str,
+        signoff_requirement: int,
+        tag: int,
+        *,
+        category: MissionCategory = MissionCategory.UNCLASSIFIED,
+    ) -> MissionType:
         """
         ### Create a new mission type
 
@@ -29,6 +44,7 @@ class MissionTypeStore:
         - `name` (`str`): The name of the mission type.
         - `signoff_requirement` (`int`): The number of signoffs required for the mission type.
         - `tag` (`int`): The tag for the mission type.
+        - `category` (`MissionCategory`): The attendance category, independent of the tag.
 
         **Returns:**
         - `MissionType`: The created mission type object.
@@ -37,7 +53,7 @@ class MissionTypeStore:
         - `CouldNotCreateMissionType`: If a mission type with the same name or tag already exists.
         """
         with state.Session.begin() as session:
-            mission_type = MissionType(name=name, signoffs_required=signoff_requirement, numeric_tag=tag)
+            mission_type = MissionType(name=name, signoffs_required=signoff_requirement, numeric_tag=tag, category=category)
             try:
                 session.add(mission_type)
                 session.flush()
@@ -47,7 +63,13 @@ class MissionTypeStore:
         return mission_type
 
     def update_mission_type(
-        self, state: State, name: str, *, new_signoff_requirement: int | None = None, new_tag: int | None = None
+        self,
+        state: State,
+        name: str,
+        *,
+        new_signoff_requirement: int | None = None,
+        new_tag: int | None = None,
+        new_category: MissionCategory | None = None,
     ) -> MissionType:
         """
         ### Update an existing mission type
@@ -57,6 +79,7 @@ class MissionTypeStore:
         - `name` (`str`): The name of the mission type to update.
         - `new_signoff_requirement` (`int | None`): The new signoff requirement, if updating.
         - `new_tag` (`int | None`): The new tag, if updating.
+        - `new_category` (`MissionCategory | None`): The new attendance category, if updating.
 
         **Returns:**
         - `MissionType`: The updated mission type object.
@@ -75,6 +98,8 @@ class MissionTypeStore:
                 mission_type.signoffs_required = new_signoff_requirement
             if new_tag is not None:
                 mission_type.numeric_tag = new_tag
+            if new_category is not None:
+                mission_type.category = new_category
 
             session.flush()
             session.expunge(mission_type)

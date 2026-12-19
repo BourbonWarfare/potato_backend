@@ -6,12 +6,11 @@ from sqlalchemy import or_, select, tuple_
 from sqlalchemy.orm import Session as DbSession
 
 from bw.error import NotFoundError
+from bw.missions.category import MissionCategory
 from bw.models.missions import Iteration, Mission, MissionType, PlayedMission
 from bw.models.session import Session
 from bw.state import State
 
-# Match the mission categories used by the Discord aftermath posts.
-MISSION_TAGS = {'coop': (1, 3, 5), 'tvt': (2, 4)}
 WINDOWS = (4, 8)
 PAGE_SIZE = 25
 
@@ -108,6 +107,7 @@ class SessionHistoryStore:
                         'map': str(mission.map),
                         'filename': str(iteration.file_name),
                         'mission_type': str(mission_type.name),
+                        'mission_category': mission_type.category,
                         'play_date': played.play_date.isoformat(),
                         'observed_peak_players': _peak(played.orbat, played.final_orbat),
                         'starting_orbat': _display_orbat(played.orbat),
@@ -130,26 +130,28 @@ class SessionHistoryStore:
                 .limit(max(WINDOWS))
             )
             plays = (
-                select(PlayedMission.session_id, PlayedMission.orbat, PlayedMission.final_orbat, MissionType.numeric_tag)
+                select(PlayedMission.session_id, PlayedMission.orbat, PlayedMission.final_orbat, MissionType.category)
                 .join(Mission, PlayedMission.mission_id == Mission.id)
                 .join(MissionType, Mission.mission_type == MissionType.id)
             )
             windows = {}
-            for name, tags in (('overall', None), *MISSION_TAGS.items()):
+            for category in (None, MissionCategory.COOP, MissionCategory.TVT):
                 query = (
                     history
-                    if tags is None
+                    if category is None
                     else history.where(
-                        plays.where(PlayedMission.session_id == Session.id, MissionType.numeric_tag.in_(tags)).exists()
+                        plays.where(PlayedMission.session_id == Session.id, MissionType.category == category).exists()
                     )
                 )
                 session_ids = list(db.scalars(query))
                 peaks: dict[int, int] = {}
                 if session_ids and session_ids[0] == anchor.id:
-                    for played_id, starting, final, tag in db.execute(plays.where(PlayedMission.session_id.in_(session_ids))):
-                        if (tags is None or tag in tags) and (peak := _peak(starting, final)) is not None:
+                    for played_id, starting, final, played_category in db.execute(
+                        plays.where(PlayedMission.session_id.in_(session_ids))
+                    ):
+                        if (category is None or category == played_category) and (peak := _peak(starting, final)) is not None:
                             peaks[played_id] = max(peak, peaks.get(played_id, peak))
-                windows[name] = {
+                windows[category.value if category is not None else 'overall'] = {
                     'observed_peak_players': peaks.get(anchor.id),
                     'averages': {
                         str(size): mean(peaks[key] for key in session_ids[:size])

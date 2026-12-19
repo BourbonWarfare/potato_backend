@@ -51,6 +51,11 @@ in-progress sessions are excluded. The overall window uses consecutive finished 
 that window unavailable (`null`). Category windows use sessions with a recorded mission of that category and are only
 reported if the anchor also has that category. A mixed session can contribute to both series. Incomplete windows are `null`.
 
+Mission categories are stored separately from numeric tags. `GET /api/v1/missions/types` lists the current tag and category
+(`coop`, `tvt`, or `unclassified`); session history also includes each played mission's category. The migration backfills
+recognizable mission type names, not numeric tags. Review types left `unclassified` before using the category averages.
+Unclassified missions still contribute to the overall peak.
+
 Peaks are the maximum of the stored start/end snapshots, not a continuously sampled server maximum. Earlier missions have
 only starting snapshots. Missions the ingestion API did not record (such as unrecognized or below-cutoff missions) are not
 included; use that limitation when interpreting the averages for voting thresholds.

@@ -5,6 +5,8 @@ from sqlalchemy import insert
 
 from bw.auth.group import GroupStore
 from bw.auth.permissions import Permissions
+from bw.missions.category import MissionCategory
+from bw.missions.missions import MissionTypeStore
 from bw.missions.tests import TestStore
 from bw.models.auth import Session
 from integrations.fixtures import test_app
@@ -119,6 +121,24 @@ class TestMissionFrontendEndpoints:
 
         assert response.status_code == 400
         assert not TestStore().iteration_reviews(state, db_iteration_1)
+
+
+@pytest.mark.asyncio
+async def test__mission_types__returns_saved_categories_after_retagging(
+    state, test_app, db_mission_session, mission_session_token
+):
+    store = MissionTypeStore()
+    store.create_mission_type(state, 'Night operation', 2, 25, category=MissionCategory.TVT)
+    store.create_mission_type(state, 'Unsorted', 1, 3)
+    store.update_mission_type(state, 'Night operation', new_tag=42)
+
+    response = await test_app.get('/api/v1/missions/types', headers={'Authorization': f'Bearer {mission_session_token}'})
+
+    assert response.status_code == 200
+    assert (await response.get_json())['mission_types'] == [
+        {'name': 'Unsorted', 'tag': 3, 'category': 'unclassified', 'signoffs_required': 1},
+        {'name': 'Night operation', 'tag': 42, 'category': 'tvt', 'signoffs_required': 2},
+    ]
 
 
 class TestMissionTestingApiEndpoints:

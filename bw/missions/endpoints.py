@@ -22,6 +22,12 @@ logger = logging.getLogger('bw.missions')
 
 
 def define(api: Blueprint):
+    @api.get('/types')
+    @url_endpoint
+    @require_session
+    async def list_mission_types(session_user: User) -> JsonResponse:
+        return MissionsApi().get_mission_types(State.state)
+
     @api.post('/upload/<string:server_name>')
     @json_endpoint
     @require_session

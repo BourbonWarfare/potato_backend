@@ -5,7 +5,8 @@ from uuid import uuid4
 
 import pytest
 
-from bw.missions.missions import MissionHistoryStore
+from bw.missions.category import MissionCategory
+from bw.missions.missions import MissionHistoryStore, MissionTypeStore
 from bw.models.missions import Iteration, Mission, MissionType
 from bw.models.session import Session
 from bw.session.history import PAGE_SIZE, SessionHistoryStore
@@ -32,8 +33,8 @@ def make_orbat(count, group='Alpha'):
 def play(state):
     with state.Session.begin() as db:
         missions = {}
-        for tag in (1, 2):
-            kind = MissionType(name=f'Type {tag}', numeric_tag=tag)
+        for tag, category in ((1, MissionCategory.TVT), (2, MissionCategory.COOP)):
+            kind = MissionType(name=f'Type {tag}', numeric_tag=tag, category=category)
             db.add(kind)
             db.flush()
             mission = Mission(
@@ -58,7 +59,7 @@ def play(state):
             db.expunge(iteration)
             missions[tag] = mission, iteration
 
-    def record(session, count, *, tag=1, final=None):
+    def record(session, count, *, tag=2, final=None):
         mission, iteration = missions[tag]
         return MissionHistoryStore().add_played_mission(state, mission, iteration, session, make_orbat(count), final)
 
@@ -83,7 +84,7 @@ async def test__history_detail__exposes_both_snapshots_and_combines_the_session_
 ):
     session = create_session(state, 1)
     play(session, 2, final=make_orbat(3, 'Bravo'))
-    play(session, 1, tag=2)
+    play(session, 1, tag=1)
     headers = {'Authorization': f'Bearer {token_1}'}
 
     response = await test_app.get(f'/api/v1/session/history/{session.uuid}', headers=headers)
@@ -91,6 +92,7 @@ async def test__history_detail__exposes_both_snapshots_and_combines_the_session_
 
     assert response.status_code == 200
     assert detail['missions'][0]['observed_peak_players'] == 3
+    assert detail['missions'][0]['mission_category'] == 'coop'
     assert detail['missions'][0]['starting_orbat'][0]['members'] == ['Player 0', 'Player 1']
     assert detail['missions'][0]['final_orbat'][0]['members'] == ['Player 0', 'Player 1', 'Player 2']
     assert detail['missions'][1]['final_orbat'] is None
@@ -111,7 +113,8 @@ async def test__attendance__uses_each_sessions_observed_peak_in_full_anchored_wi
     for day, session in enumerate(sessions, start=1):
         play(session, 1, final=make_orbat(day))
         if day % 2 == 0:
-            play(session, day + 10, tag=2)
+            play(session, day + 10, tag=1)
+    MissionTypeStore().update_mission_type(state, 'Type 1', new_tag=42)
     headers = {'Authorization': f'Bearer {token_1}'}
     store = SessionHistoryStore()
 

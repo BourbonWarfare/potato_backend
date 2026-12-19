@@ -7,6 +7,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON, Enum, Text
 
 from bw.missions.automated_tests.status import Status as IterationTestStatus
+from bw.missions.category import MissionCategory
 from bw.missions.test_status import TestStatus
 from bw.models import Base
 from bw.models.types import HtmlSafeString
@@ -22,6 +23,10 @@ class MissionType(Base):
     signoffs_required: Mapped[int] = mapped_column(default=1)
     numeric_tag: Mapped[int] = mapped_column(unique=True)
     short_name: Mapped[str] = mapped_column(String(8), default='UNKNOWN')
+    category: Mapped[MissionCategory] = mapped_column(
+        Enum(MissionCategory, values_callable=list, native_enum=False, create_constraint=True, name='mission_category'),
+        server_default=MissionCategory.UNCLASSIFIED,
+    )
 
 
 class Mission(Base):

@@ -1,6 +1,7 @@
 import logging
 import re
 import shutil
+from dataclasses import asdict
 from pathlib import Path
 from uuid import UUID, uuid5
 
@@ -24,6 +25,7 @@ from bw.missions.response import (
     IterationResponse,
     MissionIterationResponse,
     MissionResponse,
+    MissionTypeCatalogEntry,
     MissionTypeResponse,
 )
 from bw.missions.test_status import TestStatus
@@ -302,6 +304,24 @@ class MissionsApi:
         )
 
         return JsonResponse(mission_info)
+
+    @define_api
+    def get_mission_types(self, state: State) -> JsonResponse:
+        return JsonResponse(
+            {
+                'mission_types': [
+                    asdict(
+                        MissionTypeCatalogEntry(
+                            name=mission_type.name,
+                            signoffs_required=mission_type.signoffs_required,
+                            tag=mission_type.numeric_tag,
+                            category=mission_type.category,
+                        )
+                    )
+                    for mission_type in MissionTypeStore().list_mission_types(state)
+                ]
+            }
+        )
 
     def mission_count(self, state: State) -> int:
         return MissionStore().mission_count(state)
