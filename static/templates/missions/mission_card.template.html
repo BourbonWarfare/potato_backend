@@ -1,5 +1,5 @@
 {% if logged_in %}
-<a class="mission-card" href="/missions/{{ mission_uuid }}" hx-get="/missions/{{ mission_uuid }}" hx-target="#view"
+<a class="mission-card" href="{{ mission_url }}" hx-get="{{ mission_url }}" hx-target="#view"
     hx-push-url="true">
     {% else %}
     <div class="mission-card" aria-disabled="true">

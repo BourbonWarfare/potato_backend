@@ -31,6 +31,7 @@ from bw.missions.response import (
 from bw.missions.test_status import TestStatus
 from bw.missions.tests import TestStore
 from bw.models.auth import User
+from bw.models.missions import Mission
 from bw.response import Created, JsonResponse, WebResponse
 from bw.server_ops.arma.server import Server
 from bw.settings import BW_UUID_NAMESPACE
@@ -276,8 +277,8 @@ class MissionsApi:
         return JsonResponse(iteration_info)
 
     @define_api
-    async def get_mission_information(self, state: State, mission_uuid: UUID) -> JsonResponse:
-        mission = MissionStore().mission_with_uuid(state, mission_uuid)
+    async def get_mission_information(self, state: State, mission_uuid: UUID, *, server: str | None = None) -> JsonResponse:
+        mission = self._mission_for_server(state, mission_uuid, server)
         mission_tag = MissionTypeStore().mission_type_from_id(state, tag_id=mission.mission_type)
 
         mission_tag_info = MissionTypeResponse(
@@ -347,8 +348,15 @@ class MissionsApi:
             for mission, mission_tag, author in missions
         ]
 
-    def iterations_for_mission(self, state: State, mission_uuid: UUID) -> list[IterationResponse]:
-        mission = MissionStore().mission_with_uuid(state, mission_uuid)
+    @staticmethod
+    def _mission_for_server(state: State, mission_uuid: UUID, server: str | None) -> Mission:
+        store = MissionStore()
+        if server is None:
+            return store.mission_with_uuid(state, mission_uuid)
+        return store.mission_with_uuid_in_server(state, mission_uuid, server)
+
+    def iterations_for_mission(self, state: State, mission_uuid: UUID, *, server: str | None = None) -> list[IterationResponse]:
+        mission = self._mission_for_server(state, mission_uuid, server)
         all_iterations = MissionStore().all_mission_iterations(state, mission)
         return [
             IterationResponse(

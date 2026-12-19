@@ -9,6 +9,7 @@ from bw.missions.category import MissionCategory
 from bw.missions.missions import MissionTypeStore
 from bw.missions.tests import TestStore
 from bw.models.auth import Session
+from bw.models.missions import Mission
 from integrations.fixtures import test_app
 from integrations.missions.fixtures import (
     db_iteration_1,
@@ -44,7 +45,46 @@ def db_mission_test_group(state, db_user_2):
     yield group
 
 
+@pytest.fixture
+def db_alternate_mission(state, db_mission_1):
+    mission_id = db_mission_1.id + 1
+    with state.Session.begin() as db:
+        db.add(
+            Mission(
+                id=mission_id,
+                uuid=db_mission_1.uuid,
+                server='alternate',
+                author=db_mission_1.author,
+                author_name=db_mission_1.author_name,
+                title='Alternate mission',
+                map=db_mission_1.map,
+                mission_type=db_mission_1.mission_type,
+                special_flags={},
+            )
+        )
+    yield
+    # The migration fixture downgrades through a schema where UUIDs must be globally unique.
+    with state.Session.begin() as db:
+        db.delete(db.get_one(Mission, mission_id))
+
+
 class TestMissionFrontendEndpoints:
+    @pytest.mark.asyncio
+    async def test__mission_pages__handle_shared_uuids_across_servers(
+        self, test_app, db_mission_1, db_alternate_mission, db_iteration_1, db_mission_session, mission_session_token
+    ):
+        headers = {'Authorization': f'Bearer {mission_session_token}'}
+        detail_path = f'/missions/{db_mission_1.uuid}'
+        api_path = f'/api/v1/missions/mission/{db_mission_1.uuid}'
+        assert (await test_app.get('/api/v1/html/missions/list')).status_code == 200
+        assert (await test_app.get(f'{detail_path}?server=main', headers=headers)).status_code == 200
+        assert (await test_app.get(f'{detail_path}?server=alternate', headers=headers)).status_code == 200
+        assert (await test_app.get(detail_path, headers=headers)).status_code == 409
+
+        response = await test_app.get(f'{api_path}?server=alternate', headers=headers)
+        assert response.status_code == 200
+        assert (await response.get_json())['server'] == 'alternate'
+
     @pytest.mark.asyncio
     async def test__mission_list__returns_html_successfully(self, test_app, db_mission_1, db_iteration_1):
         response = await test_app.get('/api/v1/html/missions/list')

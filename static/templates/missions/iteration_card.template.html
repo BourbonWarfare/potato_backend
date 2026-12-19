@@ -39,7 +39,8 @@
                 {% elif review.is_viewer_cosigner %}
                     <p><i>You cosigned this review.</i></p>
                 {% else %}
-                    <form method="post" action="/api/v1/html/missions/reviews/{{ review.uuid }}/cosign?next=/missions/{{ mission.uuid }}#iteration-{{ iteration.uuid }}">
+                    {% set next_url = '/missions/' ~ mission.uuid ~ '?' ~ ({'server': mission.server}|urlencode) ~ '#iteration-' ~ iteration.uuid %}
+                    <form method="post" action="/api/v1/html/missions/reviews/{{ review.uuid }}/cosign?{{ {'next': next_url}|urlencode }}">
                         <button class="mission-action" type="submit">Cosign this review</button>
                     </form>
                 {% endif %}

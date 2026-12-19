@@ -1,6 +1,7 @@
+{% set mission_url = '/missions/' ~ mission.uuid ~ '?' ~ ({'server': mission.server}|urlencode) %}
 <div class="mission-test-page">
-    <p><a href="/missions/{{ mission.uuid }}#iteration-{{ iteration.uuid }}" hx-get="/missions/{{ mission.uuid }}" hx-target="#view"
-            hx-push-url="/missions/{{ mission.uuid }}#iteration-{{ iteration.uuid }}">← Back to {{ mission.title }}</a></p>
+    <p><a href="{{ mission_url }}#iteration-{{ iteration.uuid }}" hx-get="{{ mission_url }}" hx-target="#view"
+            hx-push-url="{{ mission_url }}#iteration-{{ iteration.uuid }}">← Back to {{ mission.title }}</a></p>
 
     <section class="mission-test-hero">
         <div>
@@ -27,7 +28,7 @@
         </dl>
     </section>
 
-    <form class="mission-test-form" method="post" action="/api/v1/html/missions/{{ mission.uuid }}/iterations/{{ iteration.uuid }}/test">
+    <form class="mission-test-form" method="post" action="/api/v1/html/missions/{{ mission.uuid }}/iterations/{{ iteration.uuid }}/test?{{ {'server': mission.server}|urlencode }}">
         <section class="mission-test-form-card mission-test-result-card">
             <div class="mission-test-form-intro">
                 <h2>Overall result</h2>

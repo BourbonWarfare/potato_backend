@@ -172,7 +172,7 @@ def define(api: Blueprint):
         }
         ```
         """
-        return await MissionsApi().get_mission_information(State.state, mission_uuid)
+        return await MissionsApi().get_mission_information(State.state, mission_uuid, server=request.args.get('server'))
 
     @api.post('/iteration/<uuid:iteration_uuid>/test')
     @json_endpoint
@@ -229,12 +229,13 @@ def define_html(frontend: Blueprint, parts: Blueprint):
     @html_endpoint(template_path='missions/mission.html', title='BW Mission')
     @require_session
     async def mission_page(html: str, mission_uuid: UUID, session_user: User) -> str:
-        mission = await MissionsApi().get_mission_information(State.state, mission_uuid)
+        mission = await MissionsApi().get_mission_information(State.state, mission_uuid, server=request.args.get('server'))
+        mission.raise_if_unsuccessful()
         mission['creation_date_display'] = _format_display_datetime(mission['creation_date'])
         iteration_template = await load_template_from_disk(template_path='missions/iteration_card.template.html')
         iteration_cards = []
         iterations = sorted(
-            MissionsApi().iterations_for_mission(State.state, mission_uuid),
+            MissionsApi().iterations_for_mission(State.state, mission_uuid, server=mission['server']),
             key=lambda iteration: iteration.iteration,
             reverse=True,
         )
@@ -297,7 +298,9 @@ def define_html(frontend: Blueprint, parts: Blueprint):
             status=review_status,
             notes=review_notes,
         )
-        return redirect(f'/missions/{mission_uuid}#iteration-{iteration_uuid}')
+        server = request.args.get('server')
+        query = '?' + urllib.parse.urlencode({'server': server}) if server is not None else ''
+        return redirect(f'/missions/{mission_uuid}{query}#iteration-{iteration_uuid}')
 
     @parts.post('/reviews/<uuid:review_uuid>/cosign')
     @url_endpoint
@@ -325,7 +328,7 @@ def define_html(frontend: Blueprint, parts: Blueprint):
 
         for mission in MissionsApi().get_missions_by_page(State.state, page=current_page, items_per_page=items_per_page):
             iterations_for_mission = sorted(
-                MissionsApi().iterations_for_mission(State.state, mission.uuid),
+                MissionsApi().iterations_for_mission(State.state, mission.uuid, server=mission.server),
                 key=lambda iteration: iteration.upload_date,
                 reverse=True,
             )
@@ -346,7 +349,7 @@ def define_html(frontend: Blueprint, parts: Blueprint):
                     mission_name=mission.title,
                     mission_author=mission.author_name,
                     mission_map=mission.map,
-                    mission_uuid=mission.uuid,
+                    mission_url=f'/missions/{mission.uuid}?{urllib.parse.urlencode({"server": mission.server})}',
                     iteration_count=len(iterations_for_mission),
                     signed_off=(passes - 2 * fails) == mission.mission_type.signoffs_required,
                     passed_signoffs=passes,

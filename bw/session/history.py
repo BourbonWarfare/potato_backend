@@ -105,6 +105,7 @@ class SessionHistoryStore:
                         'iteration_id': str(iteration.uuid),
                         'title': str(mission.title),
                         'map': str(mission.map),
+                        'server': mission.server,
                         'filename': str(iteration.file_name),
                         'mission_type': str(mission_type.name),
                         'mission_category': mission_type.category,

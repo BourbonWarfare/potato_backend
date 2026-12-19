@@ -1,10 +1,11 @@
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError, NoResultFound
+from sqlalchemy.exc import IntegrityError, MultipleResultsFound, NoResultFound
 
 from bw.converters import make_json_safe
 from bw.error import (
+    ConflictError,
     CouldNotCreateIteration,
     CouldNotCreateMissionType,
     IterationDoesNotExist,
@@ -305,6 +306,8 @@ class MissionStore:
                 mission = session.execute(query).one()[0]
             except NoResultFound as e:
                 raise MissionDoesNotExist(uuid) from e
+            except MultipleResultsFound as e:
+                raise ConflictError(f'Mission {uuid} exists on multiple servers; specify a server') from e
             session.expunge(mission)
         return mission
 
