@@ -1,4 +1,19 @@
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
+
+
+class AutoUpdateOutcome(StrEnum):
+    UPDATED = 'updated'
+    DEFERRED = 'deferred'
+    NOT_UPDATED = 'not_updated'
+    FAILED = 'failed'
+
+
+@dataclass(frozen=True, slots=True)
+class AutoUpdateResult:
+    auto_update: AutoUpdateOutcome
+    affected_servers: list[str] | None = None
 
 
 class WorkshopId:

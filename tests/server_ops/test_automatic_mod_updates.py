@@ -73,7 +73,7 @@ async def test__get_out_of_date_workshop_mods__lists_all_and_only_affected_serve
 async def test__update_mods__updates_shared_mod_for_offline_and_safe_empty_servers(update, mod, servers):
     response = await ArmaApi().update_mods(update.state, [mod], only_if_safe=True)
 
-    assert response.contained_json == {'auto_update': 'updated', 'affected_servers': ['offline', 'training']}
+    assert await response.get_json() == {'auto_update': 'updated', 'affected_servers': ['offline', 'training']}
     update.query.assert_awaited_once_with('localhost', 2403)
     update.process.stop_server.assert_called_once_with(update.state, servers['training'])
     update.process.start_server.assert_called_once_with(update.state, servers['training'])
@@ -97,7 +97,7 @@ async def test__update_mods__defers_every_server_if_player_count_is_nonzero_or_u
 
     response = await ArmaApi().update_mods(update.state, [mod], only_if_safe=True)
 
-    assert response.contained_json == {'auto_update': 'deferred', 'affected_servers': ['offline', 'training']}
+    assert await response.get_json() == {'auto_update': 'deferred', 'affected_servers': ['offline', 'training']}
     update.process.stop_server.assert_not_called()
     update.download.assert_not_awaited()
     update.deploy.assert_not_called()
@@ -149,7 +149,7 @@ async def test__update_mods__does_not_touch_servers_if_mod_is_no_longer_reported
 
     response = await ArmaApi().update_mods(update.state, [mod], only_if_safe=True)
 
-    assert response['auto_update'] == 'not_updated'
+    assert await response.get_json() == {'auto_update': 'not_updated', 'affected_servers': None}
     update.process.server_status.assert_not_called()
     update.download.assert_not_awaited()
 

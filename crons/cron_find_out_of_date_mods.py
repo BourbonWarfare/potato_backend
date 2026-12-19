@@ -3,6 +3,7 @@ from typing import Any
 import aiohttp
 
 from bw.environment import ENVIRONMENT
+from bw.server_ops.arma.types import AutoUpdateOutcome
 from bw.web_event.arma_ops import FoundOutOfDateMods
 from crons.cron import Cron
 
@@ -40,7 +41,7 @@ class FindOutOfDateMods(Cron):
     @staticmethod
     async def _try_update(session: aiohttp.ClientSession, base_url: str, mod: dict[str, Any]) -> None:
         mod.setdefault('affected_servers', None)
-        mod['auto_update'] = 'deferred'
+        mod['auto_update'] = AutoUpdateOutcome.DEFERRED
         if not mod['affected_servers']:
             return
 
@@ -49,10 +50,10 @@ class FindOutOfDateMods(Cron):
             async with session.post(f'{base_url}/mod/{workshop_id}/update_if_safe') as request:
                 request.raise_for_status()
                 result = await request.json()
-                mod['auto_update'] = result['auto_update']
-                if 'affected_servers' in result:
+                mod['auto_update'] = AutoUpdateOutcome(result['auto_update'])
+                if result.get('affected_servers') is not None:
                     mod['affected_servers'] = result['affected_servers']
         except (aiohttp.ClientError, TimeoutError, KeyError, ValueError, TypeError) as e:
             # Still notify about the mod, even if the update outcome could not be confirmed.
-            mod['auto_update'] = 'failed'
+            mod['auto_update'] = AutoUpdateOutcome.FAILED
             print(f'Could not confirm automatic update for {mod.get("workshop_id")}: {e}')

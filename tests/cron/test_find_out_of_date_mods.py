@@ -61,6 +61,17 @@ async def test__find_out_of_date_mods__notifies_for_updated_deferred_and_failed_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(('outcome', 'expected'), [('not_updated', 'not_updated'), ('unrecognized', 'failed')])
+async def test__try_update__keeps_detected_servers_if_update_does_not_return_them(session, outcome, expected):
+    mod = {'workshop_id': '1', 'affected_servers': ['training']}
+    session.post.return_value = http_response({'auto_update': outcome, 'affected_servers': None})
+
+    await FindOutOfDateMods._try_update(session, BASE_URL, mod)
+
+    assert mod == {'workshop_id': '1', 'affected_servers': ['training'], 'auto_update': expected}
+
+
+@pytest.mark.asyncio
 async def test__find_out_of_date_mods__does_not_notify_or_update_when_up_to_date(session):
     session.get.side_effect = [
         http_response({'mods': [{'config_name': 'mod_a'}]}),

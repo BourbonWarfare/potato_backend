@@ -44,6 +44,7 @@ from bw.server_ops.arma.mod import (
 from bw.server_ops.arma.mod_store import ModStore
 from bw.server_ops.arma.server import SERVER_MAP, Server, load_server_config_directory
 from bw.server_ops.arma.server_status import ServerState, ServerStatus
+from bw.server_ops.arma.types import AutoUpdateOutcome, AutoUpdateResult
 from bw.server_ops.process.api import Arma3Api
 from bw.server_ops.process.status import Arma3HeadlessClientStatus, Arma3ServerStatus
 from bw.settings import GLOBAL_CONFIGURATION
@@ -602,6 +603,7 @@ class ArmaApi:
     async def _automatic_update_running_servers(
         self, state: State, affected_servers: list[Server], process_api: Arma3Api
     ) -> list[Server] | None:
+        """Return servers to restart (possibly none), or None if the update must be deferred."""
         running = [self._mod_update_process_status(state, server, process_api).running for server in affected_servers]
         for server, is_running in zip(affected_servers, running, strict=True):
             if not is_running:
@@ -732,7 +734,7 @@ class ArmaApi:
         logger.info('\n'.join([f'{mod.name} ({mod.workshop_id})' for mod in mods_to_update]))
 
         if only_if_safe and not mods_to_update:
-            return JsonResponse({'auto_update': 'not_updated'})
+            return JsonResponse(AutoUpdateResult(AutoUpdateOutcome.NOT_UPDATED))
 
         affected_servers = self._servers_using_mods(mods_to_update) if mods_to_update else []
         server_names = sorted(server.server_name() for server in affected_servers)
@@ -747,7 +749,7 @@ class ArmaApi:
                 or any(not server.safe_for_mod_updates() for server in running)
             ):
                 return JsonResponse(
-                    {'auto_update': 'deferred', 'affected_servers': sorted(server.server_name() for server in current_servers)}
+                    AutoUpdateResult(AutoUpdateOutcome.DEFERRED, sorted(server.server_name() for server in current_servers))
                 )
         else:
             running = [
@@ -778,7 +780,7 @@ class ArmaApi:
             ServerModUpdateEvent(servers=list(response), servers_with_results=list(response.values()), updated_mods=updated_mods)
         )
         if only_if_safe:
-            return JsonResponse({'auto_update': 'updated', 'affected_servers': server_names})
+            return JsonResponse(AutoUpdateResult(AutoUpdateOutcome.UPDATED, server_names))
         return chunk_json_response([{'affected_servers': response}, *updated_mods])
 
     async def _download_workshop_mods(self, mods_to_update: list[Mod]) -> None:
