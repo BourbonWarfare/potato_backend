@@ -1,10 +1,8 @@
-from dataclasses import dataclass
 from typing import Any
 
-from bw.web_event import UniqueEvent
+from bw.web_event.base import UniqueEvent
 
 
-@dataclass
 class RemoteAdminEvent(UniqueEvent, namespace='remote_admin', abstract=True):
     def data(self) -> dict[str, Any]:
         return {}
@@ -19,7 +17,9 @@ class UnlockServerEvent(RemoteAdminEvent, event='unlock'):
 
 
 class NewMissionEvent(RemoteAdminEvent, event='select_mission'):
-    mission: str
+    def __init__(self, mission: str, id: str | None = None):
+        super().__init__(id=id)
+        self.mission = mission
 
     def data(self) -> dict[str, Any]:
         return {'mission': self.mission}
@@ -30,7 +30,9 @@ class MissionBrowserEvent(RemoteAdminEvent, event='mission_browser'):
 
 
 class GlobalNotifyEvent(RemoteAdminEvent, event='notify'):
-    message: str
+    def __init__(self, message: str, id: str | None = None):
+        super().__init__(id=id)
+        self.message = message
 
     def data(self) -> dict[str, Any]:
         return {'message': self.message}
