@@ -52,3 +52,8 @@ from bw.web_event.mission import (
     MissionUploadEvent as MissionUploadEvent,
 )
 from bw.web_event.monitor import RemoteConnectionEvent as RemoteConnectionEvent
+from bw.web_event.remote_admin import GlobalNotifyEvent as GlobalNotifyEvent
+from bw.web_event.remote_admin import LockServerEvent as LockServerEvent
+from bw.web_event.remote_admin import MissionBrowserEvent as MissionBrowserEvent
+from bw.web_event.remote_admin import NewMissionEvent as NewMissionEvent
+from bw.web_event.remote_admin import UnlockServerEvent as UnlockServerEvent
