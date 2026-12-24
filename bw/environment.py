@@ -57,6 +57,12 @@ class Environment:
         assert isinstance(discord_oauth_redirect, str)
         return discord_oauth_redirect
 
+    def discord_oauth_timeout_seconds(self) -> int:
+        seconds = int(GC.get('discord_oauth_timeout_seconds', 100))
+        if seconds <= 0:
+            raise ValueError('discord_oauth_timeout_seconds must be positive')
+        return seconds
+
     def discord_bot_oauth_redirect(self) -> str:
         discord_bot_oauth_redirect = GC.get('discord_bot_oauth_redirect') or self.discord_oauth_redirect()
         assert isinstance(discord_bot_oauth_redirect, str)

@@ -851,7 +851,8 @@ class AuthApi:
         # Success: Ok() (status 200)
         ```
         """
-        SessionStore().register_discord_oauth_code(state, code, code_state)
+        if not SessionStore().register_discord_oauth_code(state, code, code_state):
+            raise BwServerError('This login has expired', status=410)
         return Ok()
 
     @define_api

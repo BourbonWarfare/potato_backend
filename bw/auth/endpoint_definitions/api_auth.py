@@ -18,8 +18,11 @@ from bw.auth.decorators import (
 from bw.auth.permissions import Permissions
 from bw.auth.remarks import Remark
 from bw.auth.roles import Roles
+from bw.auth.session import SessionStore
+from bw.auth.user import UserStore
 from bw.auth.utils import session_token_from_bearer
-from bw.error import CannotDetermineSession
+from bw.environment import ENVIRONMENT
+from bw.error import CannotDetermineSession, ForbiddenError, NoUserWithGivenCredentials
 from bw.models.auth import User
 from bw.response import ChunkedResponse, JsonResponse, WebResponse
 from bw.state import State
@@ -53,6 +56,22 @@ def _expire_login_redirect_cookie(response: WebResponse) -> WebResponse:
 
 
 def define_auth(api: Blueprint):
+    @api.post('/login/discord/attempt')
+    @url_endpoint
+    @with_token
+    async def start_discord_oauth_attempt(token: str) -> JsonResponse:
+        """Reserve a short-lived callback state for an authenticated bot user."""
+        try:
+            UserStore().user_from_bot_token(State.state, token)
+        except NoUserWithGivenCredentials:
+            raise ForbiddenError('Invalid bot credentials') from None
+
+        timeout_seconds = ENVIRONMENT.discord_oauth_timeout_seconds()
+        code_state = SessionStore().start_discord_oauth_attempt(State.state, timeout_seconds)
+        return JsonResponse(
+            {'state': code_state, 'timeout_seconds': timeout_seconds}, status=201, headers={'Cache-Control': 'no-store'}
+        )
+
     @api.get('/login/discord')
     @url_endpoint
     @unwrap_headers(('Authorization', str))

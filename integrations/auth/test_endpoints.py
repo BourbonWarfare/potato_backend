@@ -4,8 +4,10 @@ import re
 import unittest
 import unittest.mock
 import urllib.parse
+from datetime import timedelta
 
 import pytest
+from sqlalchemy import DateTime, literal
 
 from bw.auth.api import AuthApi
 from bw.auth.group import GroupStore
@@ -13,8 +15,9 @@ from bw.auth.roles import Roles
 from bw.auth.session import SessionStore
 from bw.auth.user import UserStore
 from bw.environment import ENVIRONMENT
-from bw.error import ForbiddenError
+from bw.models.auth import Session
 from bw.response import JsonResponse
+from bw.settings import GLOBAL_CONFIGURATION
 from integrations.auth.fixtures import (
     db_bot_user_1,
     db_bourbon_code_1,
@@ -989,35 +992,63 @@ class TestDiscordEndpoints:
         login.assert_called_once_with(oauth_code_1, ENVIRONMENT.discord_oauth_redirect())
 
     @pytest.mark.asyncio
-    async def test__login_discord_redirect_bot__stores_code_without_consuming_it(
-        self, mocker, state, test_app, oauth_code_1, oauth_state_1
-    ):
-        login = mocker.patch('bw.auth.endpoint_definitions.html._login_discord_from_oauth_code')
+    async def test__login_discord_redirect_bot__hands_off_code_once(self, monkeypatch, test_app, db_bot_user_1, oauth_code_1):
+        monkeypatch.delitem(GLOBAL_CONFIGURATION, 'discord_oauth_timeout_seconds', raising=False)
+        start = await test_app.post(
+            '/api/v1/auth/login/discord/attempt', headers={'Authorization': f'Bearer {db_bot_user_1.bot_token}'}
+        )
+        assert start.status_code == 201
+        attempt = await start.get_json()
+        assert attempt['timeout_seconds'] == 100
+        headers = {'Authorization': f'Bearer {attempt["state"]}'}
+        callback = f'/auth/login/discord/bot?code={oauth_code_1}&state={attempt["state"]}'
 
-        response = await test_app.get(f'/auth/login/discord/bot?code={oauth_code_1}&state={oauth_state_1}')
-        cookies = response.headers.getlist('Set-Cookie')
-
+        pending = await test_app.get('/api/v1/auth/login/discord', headers=headers)
+        assert pending.status_code == 404
+        response = await test_app.get(callback)
         assert response.status_code == 200
-        assert response.content_type.startswith('text/html')
-        assert not any(cookie.startswith('session=') for cookie in cookies)
-        assert SessionStore().get_discord_oauth_code(state, oauth_state_1) == oauth_code_1
-        login.assert_not_awaited()
+        assert not any(cookie.startswith('session=') for cookie in response.headers.getlist('Set-Cookie'))
+        retrieved = await test_app.get('/api/v1/auth/login/discord', headers=headers)
+        assert retrieved.status_code == 200
+        assert await retrieved.get_json() == {'access_code': oauth_code_1}
+        assert (await test_app.get(callback)).status_code == 410
+        assert (await test_app.get('/api/v1/auth/login/discord', headers=headers)).status_code == 404
 
     @pytest.mark.asyncio
-    async def test__login_discord_redirect_bot__does_not_403_when_browser_code_exchange_would_fail(
-        self, mocker, state, test_app, oauth_code_1, oauth_state_1
+    @pytest.mark.parametrize('authorized_before_expiry', [False, True])
+    async def test__login_discord_redirect_bot__enforces_configured_deadline(
+        self, monkeypatch, mocker, test_app, db_bot_user_1, oauth_code_1, authorized_before_expiry
     ):
-        login = mocker.patch(
-            'bw.auth.endpoint_definitions.html._login_discord_from_oauth_code',
-            side_effect=ForbiddenError('oauth failed'),
+        monkeypatch.setitem(GLOBAL_CONFIGURATION, 'discord_oauth_timeout_seconds', '10')
+        started_at = literal('2026-01-01 12:00:00').cast(DateTime())
+        clock = mocker.patch.object(Session, 'now', return_value=started_at)
+        start = await test_app.post(
+            '/api/v1/auth/login/discord/attempt', headers={'Authorization': f'Bearer {db_bot_user_1.bot_token}'}
         )
+        assert start.status_code == 201
+        attempt = await start.get_json()
+        assert attempt['timeout_seconds'] == 10
+        headers = {'Authorization': f'Bearer {attempt["state"]}'}
+        callback = f'/auth/login/discord/bot?code={oauth_code_1}&state={attempt["state"]}'
+        if authorized_before_expiry:
+            assert (await test_app.get(callback)).status_code == 200
 
+        clock.return_value = started_at + timedelta(seconds=10)
+        response = await test_app.get(callback)
+        assert response.status_code == 410
+        assert response.mimetype == 'text/html'
+        assert (await test_app.get('/api/v1/auth/login/discord', headers=headers)).status_code == 404
+
+    @pytest.mark.asyncio
+    async def test__login_discord_redirect_bot__unstarted_link_shows_expired_page(self, test_app, oauth_code_1, oauth_state_1):
         response = await test_app.get(f'/auth/login/discord/bot?code={oauth_code_1}&state={oauth_state_1}')
+        assert response.status_code == 410
+        assert response.mimetype == 'text/html'
 
-        assert response.status_code == 200
-        assert response.content_type.startswith('text/html')
-        assert SessionStore().get_discord_oauth_code(state, oauth_state_1) == oauth_code_1
-        login.assert_not_awaited()
+    @pytest.mark.asyncio
+    async def test__start_discord_oauth_attempt__requires_bot_credentials(self, test_app, token_1):
+        response = await test_app.post('/api/v1/auth/login/discord/attempt', headers={'Authorization': f'Bearer {token_1}'})
+        assert response.status_code == 403
 
     @pytest.mark.asyncio
     async def test__login_discord__returns_401_for_invalid_token(

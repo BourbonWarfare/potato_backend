@@ -426,10 +426,6 @@ class TestAuthApiRecovery:
 
 
 class TestAuthApiOAuthCode:
-    def test__register_access_code__success(self, state, oauth_code_1, oauth_state_1):
-        response = AuthApi().register_access_code(state, oauth_code_1, oauth_state_1)
-        assert response.status_code == 200
-
     def test__retrieve_access_code__success(self, state, db_oauth_code_1, oauth_code_1, oauth_state_1):
         response = AuthApi().retrieve_access_code(state, oauth_state_1)
         assert response.status_code == 200

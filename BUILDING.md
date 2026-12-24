@@ -87,6 +87,10 @@ The `tests/test_config.kv` file is a sane reference for the required key set.
 - **Cron runner**: `cron_token`, `cron_path`, `timezone`.
 - **Production with SSL**: `ssl_ca_certs_path`, `ssl_certfile_path`, `ssl_keyfile_path`.
 
+Set `discord_oauth_timeout_seconds` to a positive integer to change the POTBOT login deadline (default: `100`). The backend starts the timer when it reserves the login link and tells POTBOT how long to poll.
+
+Deploy this backend and its matching POTBOT release together: the bot now reserves a login attempt before sending its Discord link. Old links without a reserved attempt show the expired-login page.
+
 Environment variables are also folded into the config map (env wins over `conf.kv`), and `.env` / `.env.secret` / `.env.shared` files are loaded if present. Secrets belong in `.env.secret` or the host's environment, **not** in `conf.kv`.
 
 If you prefer the config writer to bootstrap the file for you:

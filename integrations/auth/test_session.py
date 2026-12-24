@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from bw.auth.session import SessionStore
 from bw.error import NoAccessCodeFound, SessionExpired
-from bw.models.auth import BourbonUserCode, DiscordOAuthCode, Session
+from bw.models.auth import BourbonUserCode, Session
 from integrations.auth.fixtures import (
     db_bourbon_code_1,
     db_bourbon_code_2,
@@ -188,17 +188,6 @@ class TestStartApiSession:
         with pytest.raises(SessionExpired):
             SessionStore().get_user_from_session_token(state, session_data['session_token'])
 
-    def test__register_discord_oauth_code__stores_code(self, state, oauth_code_1, oauth_state_1):
-        """Test that OAuth code is successfully stored in database"""
-        SessionStore().register_discord_oauth_code(state, oauth_code_1, oauth_state_1)
-
-        # Verify by checking database directly, not by calling get method
-        with state.Session.begin() as db_session:
-            query = select(DiscordOAuthCode).where(DiscordOAuthCode.state == oauth_state_1)
-            result = db_session.execute(query).first()
-            assert result is not None
-            assert result[0].code == oauth_code_1
-
     def test__get_discord_oauth_code__deletes_after_retrieval(self, state, db_oauth_code_2, oauth_state_2):
         """Test that OAuth code is deleted after being retrieved once"""
         # First retrieval should work
@@ -353,15 +342,6 @@ class TestGetUserFromSessionToken:
 
 
 class TestDiscordOAuthCode:
-    def test__register_discord_oauth_code__stores_code(self, state, oauth_code_1, oauth_state_1):
-        SessionStore().register_discord_oauth_code(state, oauth_code_1, oauth_state_1)
-
-        with state.Session.begin() as db_session:
-            query = select(DiscordOAuthCode).where(DiscordOAuthCode.state == oauth_state_1)
-            result = db_session.execute(query).first()
-            assert result is not None
-            assert result[0].code == oauth_code_1
-
     def test__get_discord_oauth_code__deletes_after_retrieval(self, state, db_oauth_code_2, oauth_state_2):
         retrieved_code = SessionStore().get_discord_oauth_code(state, oauth_state_2)
         assert retrieved_code == db_oauth_code_2.code
