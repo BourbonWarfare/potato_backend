@@ -75,9 +75,16 @@ class ModNotFound(ModStoreError):
         super().__init__(f'Mod with workshop ID {workshop_id} not found in the database.')
 
 
-class ModHasDll(ArmaModError):
-    def status(self):
-        return 409
+class ModFileValidationError(ArmaModError):
+    def __init__(self, reason: str):
+        super().__init__(reason, status=409)
 
+
+class ModHasDll(ModFileValidationError):
     def __init__(self, name: str, found_dlls: Iterator[str]):
         super().__init__(f'"{name}" contains DLLs that are not whitelisted: {", ".join(found_dlls)}')
+
+
+class ModFileHashMismatch(ModFileValidationError):
+    def __init__(self, name: str, violations: list[str]):
+        super().__init__(f'"{name}" failed file hash verification: {", ".join(violations)}')

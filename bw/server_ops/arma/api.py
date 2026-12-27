@@ -17,7 +17,7 @@ from bw.error import (
     BwServerError,
     DuplicateModWorkshopID,
     ModAlreadyDefined,
-    ModHasDll,
+    ModFileValidationError,
     ModInvalidKind,
     ModlistNotFound,
     ModMissingField,
@@ -462,8 +462,8 @@ class ArmaApi:
         to_raise = None
         for mod in server.modlist().mods:
             try:
-                mod.check_mod_dlls()
-            except ModHasDll as exc:
+                mod.check_mod_files()
+            except ModFileValidationError as exc:
                 to_raise = exc
                 continue
 
@@ -728,9 +728,6 @@ class ArmaApi:
         ```
         """
         logger.info(f'Updating {len(mod_list)} mod(s)')
-        for mod in mod_list:
-            mod.check_mod_dlls()
-
         mod_workshop_id_map: dict[WorkshopId, Mod] = {
             mod.workshop_id: mod for mod in mod_list if not mod.manual_install and mod.workshop_id is not None
         }
@@ -745,6 +742,11 @@ class ArmaApi:
         mods_to_update = [mod_workshop_id_map[workshop_detail.workshop_id] for workshop_detail in out_of_date_steam_mods]
         logger.info(f'Found {len(mods_to_update)} mod(s) out of date with the Steam Workshop')
         logger.info('\n'.join([f'{mod.name} ({mod.workshop_id})' for mod in mods_to_update]))
+
+        # Pinned mods being updated are checked against the replacement files, not the old version.
+        for mod in mod_list:
+            if mod.file_hashes is None or mod not in mods_to_update:
+                mod.check_mod_files()
 
         if only_if_safe and not mods_to_update:
             return JsonResponse(AutoUpdateResult(AutoUpdateOutcome.NOT_UPDATED))
@@ -761,6 +763,9 @@ class ArmaApi:
                 or current_servers != affected_servers
                 or any(not server.safe_for_mod_updates() for server in running)
             ):
+                for mod in mods_to_update:
+                    if mod.file_hashes is not None:
+                        mod.check_mod_files()
                 return JsonResponse(
                     AutoUpdateResult(AutoUpdateOutcome.DEFERRED, sorted(server.server_name() for server in current_servers))
                 )
@@ -777,19 +782,19 @@ class ArmaApi:
 
             logger.info(f'Updating Arma mods for {", ".join(server_names)} via SteamCMD')
             await self._download_workshop_mods(mods_to_update)
-            dll_error = None
+            validation_error = None
             for server in affected_servers:
                 try:
                     self.deploy_mods(server.server_name()).raise_if_unsuccessful()
-                except ModHasDll as exc:
-                    # Relink every affected server before reporting a DLL conflict.
-                    dll_error = exc
+                except ModFileValidationError as exc:
+                    # Relink every affected server before reporting a file conflict.
+                    validation_error = exc
 
             # Also check downloaded mods that aren't deployed to any server.
             for mod in mods_to_update:
-                mod.check_mod_dlls()
-            if dll_error:
-                raise dll_error
+                mod.check_mod_files()
+            if validation_error:
+                raise validation_error
 
             for server in affected_servers:
                 self.deploy_keys(server.server_name()).raise_if_unsuccessful()

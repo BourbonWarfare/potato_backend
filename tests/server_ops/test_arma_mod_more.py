@@ -191,6 +191,26 @@ async def test__load_mod_configs__rejects_non_boolean_allow_dll(tmp_path, mod_co
     assert 'example' not in MODS
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize('pins', [{}, {'addons/Example.pbo': 'A1' * 32}], ids=['empty', 'pinned'])
+async def test__mod_config__round_trips_file_hashes(tmp_path, mod_config_text, mocker, pins):
+    config = tmp_path / 'mods.toml'
+    pins_toml = '\n'.join(f'"{name}" = "{digest}"' for name, digest in pins.items())
+    config.write_text(mod_config_text + '[mod.example.file_hashes]\n' + pins_toml, encoding='utf-8')
+    mocker.patch('bw.server_ops.arma.mod.fetch_mod_details_from_workshop', return_value={})
+    expected = pins
+
+    await load_mod_configs(config)
+    assert MODS['example'].file_hashes == expected
+    assert MODS['example'].to_json()['file_hashes'] == expected
+    save_mod_configs(config)
+    assert tomllib.loads(config.read_text(encoding='utf-8'))['mod']['example']['file_hashes'] == expected
+
+    MODS.clear()
+    await load_mod_configs(config)
+    assert MODS['example'].file_hashes == expected
+
+
 def test__mod__to_json_serializes_machine_fields(mod_1, workshop_id_1):
     """Test that Mod serializes its machine-readable fields."""
     # Not yet reviewed
@@ -202,6 +222,7 @@ def test__mod__to_json_serializes_machine_fields(mod_1, workshop_id_1):
         'manual_install': False,
         'kind': Kind.MOD,
         'allow_dll': False,
+        'file_hashes': None,
     }
 
 

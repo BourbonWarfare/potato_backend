@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from hashlib import sha256
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
@@ -193,6 +194,32 @@ async def test__update_mods__checks_downloaded_mod_without_an_affected_server(mo
         assert 'new.dll' in await response.get_data(as_text=True)
         update.record.assert_not_called()
         update.broker.publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('approved', [True, False], ids=['matches-new-pin', 'mismatches-new-pin'])
+async def test__update_mods__checks_new_pbo_pin_against_replacement_files(mocker, update, mod, approved):
+    mocker.patch('bw.server_ops.arma.api.SERVER_MAP', {})
+    mod.file_hashes = {'addons/example.pbo': sha256(b'approved update').hexdigest()}
+    pbo = mod.download_path() / 'addons' / 'example.pbo'
+    pbo.parent.mkdir(parents=True)
+    pbo.write_bytes(b'old version')
+
+    async def download(_mods):
+        pbo.write_bytes(b'approved update' if approved else b'unexpected update')
+
+    update.download.side_effect = download
+
+    response = await ArmaApi().update_mods(update.state, [mod])
+
+    update.download.assert_awaited_once_with([mod])
+    if approved:
+        assert response.status_code == 200
+        update.record.assert_called_once()
+    else:
+        assert response.status_code == 409
+        assert 'addons/example.pbo (SHA-256 mismatch)' in await response.get_data(as_text=True)
+        update.record.assert_not_called()
 
 
 @pytest.mark.asyncio

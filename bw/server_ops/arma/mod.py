@@ -10,12 +10,14 @@ from typing import Any, Self
 import aiohttp
 import tomli_w
 
+from bw.converters import file_sha2
 from bw.error.arma_mod import (
     DuplicateModPath,
     DuplicateModWorkshopID,
     ModAlreadyDefined,
     ModAlreadyExists,
     ModFieldInvalid,
+    ModFileHashMismatch,
     ModHasDll,
     ModInvalidKind,
     ModMissingField,
@@ -345,6 +347,9 @@ async def load_mod_configs(mods_file: Path, *, ignore_already_defined_mods=False
         if 'allow_dll' in mod_data and not isinstance(mod_data['allow_dll'], bool):
             raise ModFieldInvalid(mod_name, 'allow_dll', 'must be a boolean')
         allow_dll = mod_data.get('allow_dll', False)
+        file_hashes = mod_data.get('file_hashes')
+        if file_hashes is not None and not isinstance(file_hashes, dict):
+            raise ModFieldInvalid(mod_name, 'file_hashes', 'must be a table')
 
         mod = Mod(
             filename=mod_data['filename'],
@@ -355,6 +360,7 @@ async def load_mod_configs(mods_file: Path, *, ignore_already_defined_mods=False
             name=mod_name,
             config_name=mod_name,
             allow_dll=allow_dll,
+            file_hashes=file_hashes,
         )
         MODS[mod_name] = mod
         mods_added[mod_name] = mod
@@ -476,6 +482,8 @@ def save_mod_configs(config_path: Path):
 
         if mod.allow_dll:
             mod_config['allow_dll'] = True
+        if mod.file_hashes is not None:
+            mod_config['file_hashes'] = mod.file_hashes
 
         config['mod'][mod_key] = mod_config
 
@@ -627,6 +635,7 @@ class Mod:
     manual_install: bool = False
     kind: Kind = Kind.MOD
     allow_dll: bool = False
+    file_hashes: dict[str, str] | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -637,6 +646,7 @@ class Mod:
             'manual_install': self.manual_install,
             'kind': self.kind,
             'allow_dll': self.allow_dll,
+            'file_hashes': None if self.file_hashes is None else self.file_hashes.copy(),
         }
 
     def as_launch_parameter(self) -> str:
@@ -692,14 +702,47 @@ class Mod:
             return self.directory / self.as_launch_parameter()
 
     def check_mod_dlls(self) -> None:
-        """Raise ModHasDll when the mod contains DLLs it isn't allowed to have."""
-        if self.allow_dll:
+        """Reject unapproved loose DLLs; each needs a pin when file hashes are configured."""
+        if self.allow_dll and self.file_hashes is None:
             return
 
-        contained_dlls = tuple(self.download_path().rglob('*.dll', case_sensitive=False, recurse_symlinks=True))
-        if contained_dlls:
+        source = self.download_path()
+        pinned_paths = {Path(path) for path in self.file_hashes or {}}
+        unapproved = [
+            dll.relative_to(source).as_posix()
+            for dll in source.rglob('*.dll', case_sensitive=False, recurse_symlinks=True)
+            if not self.allow_dll or dll.relative_to(source) not in pinned_paths
+        ]
+        if unapproved:
             logger.warning(f'Found a mod with a DLL which is not whitelisted: {self.name}')
-            raise ModHasDll(self.name, (dll.name for dll in contained_dlls))
+            raise ModHasDll(self.name, iter(unapproved))
+
+    def check_mod_files(self) -> None:
+        """Check DLL permissions and SHA-256 pins for files in the mod directory."""
+        self.check_mod_dlls()
+        if not self.file_hashes:
+            return
+
+        source = self.download_path().resolve()
+        violations = []
+        for key, expected in self.file_hashes.items():
+            try:
+                actual = self._hash_mod_file(source, key)
+            except OSError, ValueError:
+                violations.append(f'{key} (could not read file)')
+                continue
+            if not isinstance(expected, str) or actual != expected.lower():
+                violations.append(f'{key} (SHA-256 mismatch)')
+        if violations:
+            raise ModFileHashMismatch(self.name, violations)
+
+    @staticmethod
+    def _hash_mod_file(source: Path, key: str) -> str:
+        relative = Path(key)
+        path = (source / relative).resolve()
+        if relative.anchor or not path.is_relative_to(source) or not path.is_file():
+            raise ValueError('Pin must refer to a file within the mod')
+        return file_sha2(path)
 
     def as_html(self) -> str:
         """

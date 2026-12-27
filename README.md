@@ -61,6 +61,20 @@ Peaks are the maximum of the stored start/end snapshots, not a continuously samp
 only starting snapshots. Missions the ingestion API did not record (such as unrecognized or below-cutoff missions) are not
 included; use that limitation when interpreting the averages for voting thresholds.
 
+## Pinning Arma mod files
+
+Add a `file_hashes` table to a mod's TOML entry to pin any files by their paths relative to the mod directory:
+
+```toml
+[mod.example.file_hashes]
+"addons/example.pbo" = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+Replace the example digest with the SHA-256 of a trusted copy (`Get-FileHash -Algorithm SHA256` on Windows).
+PBOs are hashed as whole files. Missing or changed pinned files fail validation. If `file_hashes` is present, every
+loose DLL also needs a pin and the mod still needs `allow_dll = true` to use DLLs. Omitting the table preserves the
+existing `allow_dll` behavior. Set new pins before updating a mod whose approved files have changed.
+
 ## Building and running
 
 See [BUILDING.md](./BUILDING.md) for local setup, tests, migrations, cron, and the production runbook.

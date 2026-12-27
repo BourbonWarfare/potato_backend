@@ -1,6 +1,7 @@
 # ruff: noqa: F811, F401
 
 import os
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -595,16 +596,32 @@ def test__flush_modlists_to_disk__saves_modlist_config(mocker, tmp_path):
     save_modlists.assert_called_once_with(tmp_path)
 
 
-@pytest.mark.parametrize('allow_dll', [False, True], ids=['ordinary-mod', 'allowlisted-dll-mod'])
-def test__deploy_mods__creates_links_and_publishes_event(mocker, tmp_path, server_name_1, allow_dll):
+@pytest.mark.parametrize(
+    ('allow_dll', 'file_hashes'),
+    [
+        (False, None),
+        (True, None),
+        (True, {'Extension.DLL': sha256(b'approved').hexdigest()}),
+        (False, {'addon.pbo': sha256(b'approved').hexdigest()}),
+    ],
+    ids=['ordinary-mod', 'allowlisted-dll-mod', 'pinned-dll-mod', 'pinned-pbo-mod'],
+)
+def test__deploy_mods__creates_links_and_publishes_event(mocker, tmp_path, server_name_1, allow_dll, file_hashes):
     mod_install_path = tmp_path / 'server_mods'
-    mod = Mod(directory=tmp_path / 'mods', name='Example', filename='example', manual_install=True, allow_dll=allow_dll)
+    mod = Mod(
+        directory=tmp_path / 'mods',
+        name='Example',
+        filename='example',
+        manual_install=True,
+        allow_dll=allow_dll,
+        file_hashes=file_hashes,
+    )
     mod_source = mod.download_path()
     mod_source.mkdir(parents=True)
     if allow_dll:
-        (mod_source / 'extension.dll').touch()
+        (mod_source / 'Extension.DLL').write_bytes(b'approved')
     else:
-        (mod_source / 'addon.pbo').touch()
+        (mod_source / 'addon.pbo').write_bytes(b'approved')
     modlist = Modlist('main', mods=[mod])
     server = mocker.Mock()
     server.mod_install_path.return_value = mod_install_path
@@ -626,17 +643,36 @@ def test__deploy_mods__creates_links_and_publishes_event(mocker, tmp_path, serve
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('redeploy', [False, True], ids=['first-deploy', 'redeploy'])
-async def test__deploy_mods__skips_blocked_mod_and_deploys_allowed_mod(mocker, tmp_path, server_name_1, redeploy):
+@pytest.mark.parametrize(
+    ('filename', 'allow_dll', 'file_hashes', 'error'),
+    [
+        ('unexpected.DLL', False, None, 'not whitelisted'),
+        ('unexpected.DLL', True, {}, 'not whitelisted'),
+        ('addon.pbo', False, {'addons/addon.pbo': sha256(b'approved').hexdigest()}, 'SHA-256 mismatch'),
+        ('addon.pbo', False, {'missing.pbo': sha256(b'approved').hexdigest()}, 'could not read file'),
+    ],
+    ids=['no-allowlist', 'unpinned-dll', 'modified-pbo', 'missing-pbo'],
+)
+async def test__deploy_mods__skips_blocked_mod_and_deploys_allowed_mod(
+    mocker, tmp_path, server_name_1, redeploy, filename, allow_dll, file_hashes, error
+):
     mod_install_path = tmp_path / 'server_mods'
     mod_dir = tmp_path / 'downloaded'
     allowed_mod = Mod(directory=mod_dir, name='Allowed Mod', filename='allowed', manual_install=True, allow_dll=True)
     allowed_mod.download_path().mkdir(parents=True)
     (allowed_mod.download_path() / 'allowed.dll').touch()
-    blocked_mod = Mod(directory=mod_dir, name='Blocked Mod', filename='blocked', workshop_id=WorkshopId(123456))
-    nested = blocked_mod.download_path() / 'extensions'
+    blocked_mod = Mod(
+        directory=mod_dir,
+        name='Blocked Mod',
+        filename='blocked',
+        workshop_id=WorkshopId(123456),
+        allow_dll=allow_dll,
+        file_hashes=file_hashes,
+    )
+    nested = blocked_mod.download_path() / 'addons'
     nested.mkdir(parents=True)
-    blocked_dll = nested / 'unexpected.DLL'
-    blocked_dll.touch()
+    mod_file = nested / filename
+    mod_file.write_bytes(b'modified')
     blocked_destination = mod_install_path / blocked_mod.as_launch_parameter()
     if redeploy:
         mod_install_path.mkdir()
@@ -667,11 +703,12 @@ async def test__deploy_mods__skips_blocked_mod_and_deploys_allowed_mod(mocker, t
     assert response.status_code == 409
     body = await response.get_data(as_text=True)
     assert 'Blocked Mod' in body
-    assert 'unexpected.DLL' in body
+    assert next(iter(file_hashes or {}), filename) in body
+    assert error in body
     assert mod_install_path.is_dir()
     assert not blocked_destination.exists()
     assert not blocked_destination.is_symlink()
-    assert blocked_dll.is_file()
+    assert mod_file.read_bytes() == b'modified'
     symlink.assert_called_once_with(
         allowed_mod.download_path(), mod_install_path / allowed_mod.as_launch_parameter(), target_is_directory=True
     )
