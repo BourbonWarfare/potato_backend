@@ -461,14 +461,13 @@ class ArmaApi:
         logger.info(f'Creating mod links in {mod_path} for {server.server_name()}')
         to_raise = None
         for mod in server.modlist().mods:
-            mod_source = mod.download_path()
-            # Validate mods to ensure no DLLs are added which we don't expect
-            contained_dlls = tuple(mod_source.rglob('*.dll', case_sensitive=False, recurse_symlinks=True))
-            if not mod.allow_dll and len(contained_dlls) > 0:
-                logger.warning(f'Found a mod with a DLL which is not whitelisted: {mod.name}')
-                to_raise = ModHasDll(mod.name, (dll.name for dll in contained_dlls))
+            try:
+                mod.check_mod_dlls()
+            except ModHasDll as exc:
+                to_raise = exc
                 continue
 
+            mod_source = mod.download_path()
             mod_destination = mod_path / mod.as_launch_parameter()
             try:
                 os.symlink(mod_source, mod_destination, target_is_directory=True)
@@ -729,6 +728,9 @@ class ArmaApi:
         ```
         """
         logger.info(f'Updating {len(mod_list)} mod(s)')
+        for mod in mod_list:
+            mod.check_mod_dlls()
+
         mod_workshop_id_map: dict[WorkshopId, Mod] = {
             mod.workshop_id: mod for mod in mod_list if not mod.manual_install and mod.workshop_id is not None
         }
@@ -775,8 +777,21 @@ class ArmaApi:
 
             logger.info(f'Updating Arma mods for {", ".join(server_names)} via SteamCMD')
             await self._download_workshop_mods(mods_to_update)
+            dll_error = None
             for server in affected_servers:
-                self.deploy_mods(server.server_name()).raise_if_unsuccessful()
+                try:
+                    self.deploy_mods(server.server_name()).raise_if_unsuccessful()
+                except ModHasDll as exc:
+                    # Relink every affected server before reporting a DLL conflict.
+                    dll_error = exc
+
+            # Also check downloaded mods that aren't deployed to any server.
+            for mod in mods_to_update:
+                mod.check_mod_dlls()
+            if dll_error:
+                raise dll_error
+
+            for server in affected_servers:
                 self.deploy_keys(server.server_name()).raise_if_unsuccessful()
 
         # Record the new timestamps only once deployment succeeds.

@@ -16,6 +16,7 @@ from bw.error.arma_mod import (
     ModAlreadyDefined,
     ModAlreadyExists,
     ModFieldInvalid,
+    ModHasDll,
     ModInvalidKind,
     ModMissingField,
     ModNotDefined,
@@ -689,6 +690,16 @@ class Mod:
             return self.directory / 'steamapps' / 'workshop' / 'content' / '107410' / str(self.workshop_id)
         else:
             return self.directory / self.as_launch_parameter()
+
+    def check_mod_dlls(self) -> None:
+        """Raise ModHasDll when the mod contains DLLs it isn't allowed to have."""
+        if self.allow_dll:
+            return
+
+        contained_dlls = tuple(self.download_path().rglob('*.dll', case_sensitive=False, recurse_symlinks=True))
+        if contained_dlls:
+            logger.warning(f'Found a mod with a DLL which is not whitelisted: {self.name}')
+            raise ModHasDll(self.name, (dll.name for dll in contained_dlls))
 
     def as_html(self) -> str:
         """

@@ -1,9 +1,9 @@
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 
-from bw.error import BwServerError, NoProcessWithNameAndNamespace
+from bw.error import BwServerError, ModHasDll, NoProcessWithNameAndNamespace
 from bw.response import JsonResponse, Ok
 from bw.server_ops.arma.api import ArmaApi
 from bw.server_ops.arma.mod import Mod, Modlist, SteamWorkshopDetails, WorkshopId
@@ -14,8 +14,8 @@ from bw.web_event.arma_ops import ServerModUpdateEvent
 
 
 @pytest.fixture
-def mod():
-    return Mod(config_name='ace', workshop_id=WorkshopId(123))
+def mod(tmp_path):
+    return Mod(name='ACE', config_name='ace', directory=tmp_path / 'downloads', workshop_id=WorkshopId(123))
 
 
 @pytest.fixture
@@ -152,6 +152,61 @@ async def test__update_mods__does_not_touch_servers_if_mod_is_no_longer_reported
     assert await response.get_json() == {'auto_update': 'not_updated', 'affected_servers': None}
     update.process.server_status.assert_not_called()
     update.download.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('only_if_safe', [False, True], ids=['manual', 'automatic'])
+async def test__update_mods__checks_requested_mod_even_when_up_to_date(mocker, update, mod, only_if_safe):
+    mocker.patch('bw.server_ops.arma.api.ModStore.get_out_of_date_mods', return_value=[])
+    mod.download_path().mkdir(parents=True)
+    (mod.download_path() / 'unexpected.DLL').touch()
+
+    response = await ArmaApi().update_mods(update.state, [mod], only_if_safe=only_if_safe)
+
+    assert response.status_code == 409
+    assert 'unexpected.DLL' in await response.get_data(as_text=True)
+    update.download.assert_not_awaited()
+    update.record.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('allow_dll', [False, True], ids=['blocked', 'allowlisted'])
+async def test__update_mods__checks_downloaded_mod_without_an_affected_server(mocker, update, mod, allow_dll):
+    mocker.patch('bw.server_ops.arma.api.SERVER_MAP', {})
+    mod.allow_dll = allow_dll
+
+    async def download(_mods):
+        mod.download_path().mkdir(parents=True)
+        (mod.download_path() / 'new.dll').touch()
+
+    update.download.side_effect = download
+
+    response = await ArmaApi().update_mods(update.state, [mod])
+
+    update.download.assert_awaited_once_with([mod])
+    update.deploy.assert_not_called()
+    if allow_dll:
+        assert response.status_code == 200
+        update.record.assert_called_once()
+    else:
+        assert response.status_code == 409
+        assert 'new.dll' in await response.get_data(as_text=True)
+        update.record.assert_not_called()
+        update.broker.publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test__update_mods__relinks_all_affected_servers_when_one_deploy_reports_a_dll(update, mod, servers):
+    update.deploy.return_value = ModHasDll(mod.name, iter(['unexpected.dll'])).as_response_code()
+    update.process.start_server.side_effect = lambda *_args: update.deploy.assert_has_calls(
+        [call('offline'), call('training')], any_order=True
+    )
+
+    response = await ArmaApi().update_mods(update.state, [mod], only_if_safe=True)
+
+    assert response.status_code == 409
+    update.process.start_server.assert_called_once_with(update.state, servers['training'])
+    update.record.assert_not_called()
 
 
 @pytest.mark.asyncio
