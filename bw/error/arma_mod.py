@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+
 from bw.error.base import BwServerError, ClientError
 from bw.server_ops.arma.types import WorkshopId
 
@@ -71,3 +73,11 @@ class ModNotFound(ModStoreError):
 
     def __init__(self, workshop_id: WorkshopId):
         super().__init__(f'Mod with workshop ID {workshop_id} not found in the database.')
+
+
+class ModHasDll(ArmaModError):
+    def status(self):
+        return 409
+
+    def __init__(self, name: str, found_dlls: Iterator[str]):
+        super().__init__(f'"{name}" contains DLLs that are not whitelisted: {", ".join(found_dlls)}')

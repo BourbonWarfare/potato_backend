@@ -17,6 +17,7 @@ from bw.error import (
     BwServerError,
     DuplicateModWorkshopID,
     ModAlreadyDefined,
+    ModHasDll,
     ModInvalidKind,
     ModlistNotFound,
     ModMissingField,
@@ -443,7 +444,6 @@ class ArmaApi:
         logger.info(f'Deploying mods to Arma server: {server_name}')
         server = self.get_server_from_string(server_name)
         mod_path = server.mod_install_path()
-
         mod_path.mkdir(exist_ok=True)
 
         logger.info(f'Removing existing mod links in {mod_path}')
@@ -459,14 +459,25 @@ class ArmaApi:
                     logger.warning(f'Failed to remove existing mod {existing_file}: {e}')
 
         logger.info(f'Creating mod links in {mod_path} for {server.server_name()}')
+        to_raise = None
         for mod in server.modlist().mods:
             mod_source = mod.download_path()
+            # Validate mods to ensure no DLLs are added which we don't expect
+            contained_dlls = tuple(mod_source.rglob('*.dll', case_sensitive=False, recurse_symlinks=True))
+            if not mod.allow_dll and len(contained_dlls) > 0:
+                logger.warning(f'Found a mod with a DLL which is not whitelisted: {mod.name}')
+                to_raise = ModHasDll(mod.name, (dll.name for dll in contained_dlls))
+                continue
+
             mod_destination = mod_path / mod.as_launch_parameter()
             try:
                 os.symlink(mod_source, mod_destination, target_is_directory=True)
                 logger.info(f'Linked mod {mod.name} from {mod_source} to {mod_destination}')
             except OSError as e:
                 logger.warning(f'Failed to link mod {mod.name} from {mod_source} to {mod_destination}: {e}')
+
+        if to_raise:
+            raise to_raise
 
         State.broker.publish(ModsDeployed(server=server.server_name(), mods=[mod.name for mod in server.modlist().mods]))
         return Ok()

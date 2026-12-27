@@ -1,9 +1,20 @@
 import datetime
+import tomllib
 
 import pytest
 
-from bw.error import ModNotDefined
-from bw.server_ops.arma.mod import MODLISTS, MODS, Kind, Mod, Modlist, SteamWorkshopDetails, WorkshopId
+from bw.error import ModFieldInvalid, ModNotDefined
+from bw.server_ops.arma.mod import (
+    MODLISTS,
+    MODS,
+    Kind,
+    Mod,
+    Modlist,
+    SteamWorkshopDetails,
+    WorkshopId,
+    load_mod_configs,
+    save_mod_configs,
+)
 from bw.settings import TIMEZONE
 
 
@@ -129,6 +140,57 @@ def test__steam_workshop_details__from_steam_json_maps_steam_fields(steam_json_1
     assert details.preview_url == steam_json_1['preview_url']
 
 
+@pytest.fixture
+def mod_config_text():
+    return """
+[defaults]
+mod_directory = "mods"
+server_mod_directory = "server_mods"
+
+[mod.example]
+filename = "example"
+workshop_id = 123456
+"""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ('setting', 'allowed'), [('', False), ('false', False), ('true', True)], ids=['omitted', 'false', 'true']
+)
+async def test__mod_config__round_trips_allow_dll(tmp_path, mod_config_text, mocker, setting, allowed):
+    mod_config = tmp_path / 'mods.toml'
+    mod_config.write_text(mod_config_text + (f'allow_dll = {setting}\n' if setting else ''), encoding='utf-8')
+    mocker.patch('bw.server_ops.arma.mod.fetch_mod_details_from_workshop', return_value={})
+
+    await load_mod_configs(mod_config)
+
+    assert MODS['example'].allow_dll is allowed
+    assert MODS['example'].to_json()['allow_dll'] is allowed
+
+    save_mod_configs(mod_config)
+    saved = tomllib.loads(mod_config.read_text(encoding='utf-8'))['mod']['example']
+    if allowed:
+        assert saved['allow_dll'] is True
+    else:
+        assert 'allow_dll' not in saved
+
+    MODS.clear()
+    await load_mod_configs(mod_config)
+    assert MODS['example'].allow_dll is allowed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('setting', ['"true"', '1'], ids=['string', 'integer'])
+async def test__load_mod_configs__rejects_non_boolean_allow_dll(tmp_path, mod_config_text, setting):
+    mod_config = tmp_path / 'mods.toml'
+    mod_config.write_text(mod_config_text + f'allow_dll = {setting}\n', encoding='utf-8')
+
+    with pytest.raises(ModFieldInvalid, match='allow_dll.*must be a boolean'):
+        await load_mod_configs(mod_config)
+
+    assert 'example' not in MODS
+
+
 def test__mod__to_json_serializes_machine_fields(mod_1, workshop_id_1):
     """Test that Mod serializes its machine-readable fields."""
     # Not yet reviewed
@@ -139,6 +201,7 @@ def test__mod__to_json_serializes_machine_fields(mod_1, workshop_id_1):
         'workshop_id': str(workshop_id_1),
         'manual_install': False,
         'kind': Kind.MOD,
+        'allow_dll': False,
     }
 
 

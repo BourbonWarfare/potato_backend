@@ -341,6 +341,10 @@ async def load_mod_configs(mods_file: Path, *, ignore_already_defined_mods=False
                         raise ModFieldInvalid(mod_name, 'mod_directory', 'must be a string')
                     directory = Path(mod_data['mod_directory'])
 
+        if 'allow_dll' in mod_data and not isinstance(mod_data['allow_dll'], bool):
+            raise ModFieldInvalid(mod_name, 'allow_dll', 'must be a boolean')
+        allow_dll = mod_data.get('allow_dll', False)
+
         mod = Mod(
             filename=mod_data['filename'],
             workshop_id=WorkshopId(mod_data['workshop_id']),
@@ -349,6 +353,7 @@ async def load_mod_configs(mods_file: Path, *, ignore_already_defined_mods=False
             manual_install=mod_data.get('manual_install', False),
             name=mod_name,
             config_name=mod_name,
+            allow_dll=allow_dll,
         )
         MODS[mod_name] = mod
         mods_added[mod_name] = mod
@@ -451,7 +456,7 @@ def save_mod_configs(config_path: Path):
 
         mod_config: dict[str, Any] = {
             'filename': mod.filename,
-            'workshop_id': mod.workshop_id if mod.workshop_id else 'No Workshop ID',
+            'workshop_id': int(mod.workshop_id.id) if mod.workshop_id is not None else 'No Workshop ID',
             'kind': mod.kind.value,
         }
 
@@ -467,6 +472,9 @@ def save_mod_configs(config_path: Path):
             case Kind.SERVER_MOD:
                 if str(mod.directory) != default_server_mod_dir:
                     mod_config['server_mod_directory'] = str(mod.directory)
+
+        if mod.allow_dll:
+            mod_config['allow_dll'] = True
 
         config['mod'][mod_key] = mod_config
 
@@ -617,6 +625,7 @@ class Mod:
     workshop_id: WorkshopId | None = None
     manual_install: bool = False
     kind: Kind = Kind.MOD
+    allow_dll: bool = False
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -626,6 +635,7 @@ class Mod:
             'workshop_id': str(self.workshop_id),
             'manual_install': self.manual_install,
             'kind': self.kind,
+            'allow_dll': self.allow_dll,
         }
 
     def as_launch_parameter(self) -> str:

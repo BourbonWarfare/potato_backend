@@ -595,13 +595,16 @@ def test__flush_modlists_to_disk__saves_modlist_config(mocker, tmp_path):
     save_modlists.assert_called_once_with(tmp_path)
 
 
-def test__deploy_mods__creates_links_and_publishes_event(mocker, tmp_path, server_name_1):
-    """Test that deploy_mods creates mod links and publishes a deployment event."""
-    # Not yet reviewed
+@pytest.mark.parametrize('allow_dll', [False, True], ids=['ordinary-mod', 'allowlisted-dll-mod'])
+def test__deploy_mods__creates_links_and_publishes_event(mocker, tmp_path, server_name_1, allow_dll):
     mod_install_path = tmp_path / 'server_mods'
-    mod_source = tmp_path / 'mods' / '@example'
+    mod = Mod(directory=tmp_path / 'mods', name='Example', filename='example', manual_install=True, allow_dll=allow_dll)
+    mod_source = mod.download_path()
     mod_source.mkdir(parents=True)
-    mod = Mod(directory=tmp_path / 'mods', name='Example', filename='example', manual_install=True)
+    if allow_dll:
+        (mod_source / 'extension.dll').touch()
+    else:
+        (mod_source / 'addon.pbo').touch()
     modlist = Modlist('main', mods=[mod])
     server = mocker.Mock()
     server.mod_install_path.return_value = mod_install_path
@@ -619,6 +622,60 @@ def test__deploy_mods__creates_links_and_publishes_event(mocker, tmp_path, serve
     publish.assert_called_once()
     assert publish.call_args.args[0].server == server_name_1
     assert publish.call_args.args[0].mods == ['Example']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('redeploy', [False, True], ids=['first-deploy', 'redeploy'])
+async def test__deploy_mods__skips_blocked_mod_and_deploys_allowed_mod(mocker, tmp_path, server_name_1, redeploy):
+    mod_install_path = tmp_path / 'server_mods'
+    mod_dir = tmp_path / 'downloaded'
+    allowed_mod = Mod(directory=mod_dir, name='Allowed Mod', filename='allowed', manual_install=True, allow_dll=True)
+    allowed_mod.download_path().mkdir(parents=True)
+    (allowed_mod.download_path() / 'allowed.dll').touch()
+    blocked_mod = Mod(directory=mod_dir, name='Blocked Mod', filename='blocked', workshop_id=WorkshopId(123456))
+    nested = blocked_mod.download_path() / 'extensions'
+    nested.mkdir(parents=True)
+    blocked_dll = nested / 'unexpected.DLL'
+    blocked_dll.touch()
+    blocked_destination = mod_install_path / blocked_mod.as_launch_parameter()
+    if redeploy:
+        mod_install_path.mkdir()
+        try:
+            blocked_destination.symlink_to(blocked_mod.download_path(), target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) != 1314:
+                raise
+            # Windows without symlink privileges: exercise real unlink with a stand-in.
+            blocked_destination.touch()
+            is_symlink = Path.is_symlink
+
+            def is_existing_link(path):
+                return (path == blocked_destination and path.exists()) or is_symlink(path)
+
+            mocker.patch.object(Path, 'is_symlink', is_existing_link)
+
+    server = mocker.Mock()
+    server.mod_install_path.return_value = mod_install_path
+    server.modlist.return_value = Modlist('main', mods=[blocked_mod, allowed_mod])
+    server.server_name.return_value = server_name_1
+    mocker.patch('bw.server_ops.arma.api.SERVER_MAP', {server_name_1: server})
+    symlink = mocker.patch('bw.server_ops.arma.api.os.symlink')
+    publish = mocker.patch('bw.server_ops.arma.api.State.broker.publish')
+
+    response = ArmaApi().deploy_mods(server_name_1)
+
+    assert response.status_code == 409
+    body = await response.get_data(as_text=True)
+    assert 'Blocked Mod' in body
+    assert 'unexpected.DLL' in body
+    assert mod_install_path.is_dir()
+    assert not blocked_destination.exists()
+    assert not blocked_destination.is_symlink()
+    assert blocked_dll.is_file()
+    symlink.assert_called_once_with(
+        allowed_mod.download_path(), mod_install_path / allowed_mod.as_launch_parameter(), target_is_directory=True
+    )
+    publish.assert_not_called()
 
 
 def test__deploy_mods__continues_when_symlink_fails(mocker, tmp_path, server_name_1):
