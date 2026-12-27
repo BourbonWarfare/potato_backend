@@ -75,6 +75,15 @@ PBOs are hashed as whole files. Missing or changed pinned files fail validation.
 loose DLL also needs a pin and the mod still needs `allow_dll = true` to use DLLs. Omitting the table preserves the
 existing `allow_dll` behavior. Set new pins before updating a mod whose approved files have changed.
 
+From the server checkout, use the mod's TOML key and the file's path inside the mod to print its current digest:
+
+```sh
+uv run python manage.py mod-hash example addons/example.pbo
+```
+
+This prints only the SHA-256; it doesn't change pins or contact Steam or the database. Use `--config path/to/mods.toml`
+if you don't want to use the server's configured mods file. Verify the source before trusting a new digest.
+
 ## Building and running
 
 See [BUILDING.md](./BUILDING.md) for local setup, tests, migrations, cron, and the production runbook.
