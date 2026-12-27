@@ -707,6 +707,9 @@ class Mod:
 
     def check_mod_dlls(self) -> None:
         """Reject unapproved loose DLLs; each needs a pin when file hashes are configured."""
+        if self.kind == Kind.CLIENT_MOD:
+            return
+
         if self.allow_dll and self.file_hashes is None:
             return
 
@@ -723,6 +726,9 @@ class Mod:
 
     def check_mod_files(self) -> None:
         """Check DLL permissions and SHA-256 pins for files in the mod directory."""
+        if self.kind == Kind.CLIENT_MOD:
+            return
+
         self.check_mod_dlls()
         if not self.file_hashes:
             return
