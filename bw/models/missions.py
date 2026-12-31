@@ -2,12 +2,24 @@ import datetime
 import uuid
 from uuid import UUID
 
-from sqlalchemy import Boolean, ForeignKey, PrimaryKeyConstraint, String, UniqueConstraint, Uuid, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    PrimaryKeyConstraint,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON, Enum, Text
 
 from bw.missions.automated_tests.status import Status as IterationTestStatus
 from bw.missions.category import MissionCategory
+from bw.missions.status import MissionStatus
 from bw.missions.test_status import TestStatus
 from bw.models import Base
 from bw.models.types import HtmlSafeString
@@ -42,8 +54,25 @@ class Mission(Base):
     map: Mapped[str] = mapped_column(HtmlSafeString(NAME_LENGTH))
     mission_type: Mapped[int] = mapped_column(ForeignKey(MissionType.id, name='associated_mission_type'))
     special_flags: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[MissionStatus] = mapped_column(
+        Enum(MissionStatus, values_callable=list, native_enum=False, create_constraint=True, name='mission_status'),
+        server_default=MissionStatus.ACTIVE,
+    )
 
     __table_args__ = (UniqueConstraint('uuid', 'server', name='mission_upload_only_once_to_server'),)
+
+
+class MissionMerge(Base):
+    __tablename__ = 'mission_merges'
+
+    source_mission_id: Mapped[int] = mapped_column(ForeignKey('missions.id', ondelete='RESTRICT'), primary_key=True)
+    destination_mission_id: Mapped[int] = mapped_column(ForeignKey('missions.id', ondelete='RESTRICT'), index=True)
+    is_primary: Mapped[bool]
+
+    __table_args__ = (
+        CheckConstraint('source_mission_id <> destination_mission_id', name='mission_merge_no_self_link'),
+        Index('mission_merge_one_primary', 'destination_mission_id', unique=True, postgresql_where=text('is_primary')),
+    )
 
 
 class Iteration(Base):

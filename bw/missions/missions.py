@@ -1,11 +1,11 @@
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError, MultipleResultsFound, NoResultFound
+from sqlalchemy.exc import IntegrityError, NoResultFound
+from sqlalchemy.orm import Session as DbSession
 
 from bw.converters import make_json_safe
 from bw.error import (
-    ConflictError,
     CouldNotCreateIteration,
     CouldNotCreateMissionType,
     IterationDoesNotExist,
@@ -14,6 +14,8 @@ from bw.error import (
     NoMissionTypeWithTag,
 )
 from bw.missions.category import MissionCategory
+from bw.missions.lookup import iteration_by_filename, lock_mission_writes, resolve_mission
+from bw.missions.status import MissionStatus
 from bw.models.auth import User
 from bw.models.missions import Iteration, Mission, MissionType, PlayedMission
 from bw.models.session import Session
@@ -189,7 +191,7 @@ class MissionTypeStore:
 
 
 class MissionStore:
-    def create_mission(
+    def get_or_create_mission(
         self,
         state: State,
         server: str,
@@ -202,7 +204,7 @@ class MissionStore:
         uuid: UUID,
     ) -> Mission:
         """
-        ### Create a new mission stored in the given server
+        ### Resolve the upload UUID or create a new mission on this server
 
         **Args:**
         - `state` (`State`): The application state containing the database connection.
@@ -218,6 +220,11 @@ class MissionStore:
         - `Mission`: The created mission object.
         """
         with state.Session.begin() as session:
+            lock_mission_writes(session, server)
+            existing = resolve_mission(session, uuid, server)
+            if existing is not None:
+                session.expunge(existing)
+                return existing
             mission = Mission(
                 server=server,
                 author=creator.id,
@@ -245,7 +252,11 @@ class MissionStore:
         - `list[Mission]`: A list of missions authored by the specified author.
         """
         with state.Session.begin() as session:
-            query = select(Mission).where(Mission.author_name == author).order_by(Mission.creation_date)
+            query = (
+                select(Mission)
+                .where(Mission.author_name == author, Mission.status == MissionStatus.ACTIVE)
+                .order_by(Mission.creation_date)
+            )
             missions = session.execute(query).all()
             for mission in missions:
                 session.expunge(mission[0])
@@ -265,7 +276,9 @@ class MissionStore:
         """
         with state.Session.begin() as session:
             query = (
-                select(Mission).where(Mission.author_name == author).where(Mission.title == title).order_by(Mission.creation_date)
+                select(Mission)
+                .where(Mission.author_name == author, Mission.title == title, Mission.status == MissionStatus.ACTIVE)
+                .order_by(Mission.creation_date)
             )
             missions = session.execute(query).all()
             for mission in missions:
@@ -284,7 +297,7 @@ class MissionStore:
         - `Mission`: The mission.
         """
         with state.Session.begin() as session:
-            query = select(Mission).where(Mission.id == iteration.mission_id)
+            query = select(Mission).join(Iteration, Iteration.mission_id == Mission.id).where(Iteration.id == iteration.id)
             mission = session.execute(query).one()[0]
             session.expunge(mission)
         return mission
@@ -301,13 +314,9 @@ class MissionStore:
         - `Mission`: The mission, if the UUID is in the database.
         """
         with state.Session.begin() as session:
-            query = select(Mission).where(Mission.uuid == uuid)
-            try:
-                mission = session.execute(query).one()[0]
-            except NoResultFound as e:
-                raise MissionDoesNotExist(uuid) from e
-            except MultipleResultsFound as e:
-                raise ConflictError(f'Mission {uuid} exists on multiple servers; specify a server') from e
+            mission = resolve_mission(session, uuid)
+            if mission is None:
+                raise MissionDoesNotExist(uuid)
             session.expunge(mission)
         return mission
 
@@ -323,11 +332,9 @@ class MissionStore:
         - `Mission`: The mission, if the UUID is in the database.
         """
         with state.Session.begin() as session:
-            query = select(Mission).where(Mission.uuid == uuid).where(Mission.server == server)
-            try:
-                mission = session.execute(query).one()[0]
-            except NoResultFound as e:
-                raise MissionDoesNotExist(uuid) from e
+            mission = resolve_mission(session, uuid, server)
+            if mission is None:
+                raise MissionDoesNotExist(uuid)
             session.expunge(mission)
         return mission
 
@@ -356,18 +363,31 @@ class MissionStore:
 
     def iteration_with_mission_and_name(self, state: State, mission: Mission, file_name_no_pbo: str) -> Iteration:
         with state.Session.begin() as session:
-            query = select(Iteration).join(Mission, Mission.id == mission.id).where(Iteration.file_name == file_name_no_pbo)
-            try:
-                iteration = session.execute(query).one()[0]
-            except NoResultFound as e:
-                raise IterationDoesNotExist() from e
+            current = resolve_mission(session, mission.uuid, mission.server)
+            if current is None:
+                raise MissionDoesNotExist(mission.uuid)
+            iteration = iteration_by_filename(session, current.id, file_name_no_pbo)
             session.expunge(iteration)
         return iteration
+
+    def mission_iteration_for_report(self, state: State, server: str, uuid: UUID, filename: str) -> tuple[UUID, UUID]:
+        with state.Session.begin() as session:
+            lock_mission_writes(session, server)
+            mission, iteration = self._mission_iteration_for_report(session, server, uuid, filename)
+            return mission.uuid, iteration.uuid
+
+    @staticmethod
+    def _mission_iteration_for_report(session: DbSession, server: str, uuid: UUID, filename: str) -> tuple[Mission, Iteration]:
+        mission = resolve_mission(session, uuid, server)
+        if mission is None:
+            raise MissionDoesNotExist(uuid)
+        return mission, iteration_by_filename(session, mission.id, filename)
 
     def add_iteration(
         self,
         state: State,
-        mission: Mission,
+        server: str,
+        mission_uuid: UUID,
         mission_file: str,
         min_players: int,
         desired_players: int,
@@ -376,15 +396,16 @@ class MissionStore:
         mission_length: int,
         bwmf_version: str,
         changelog: dict,
-    ) -> Iteration:
+    ) -> tuple[UUID, Iteration]:
         """
-        ### Add a new iteration to a mission
+        ### Add a new iteration to the current mission for this upload UUID
 
         Adds a new iteration, incrementing the iteration number.
 
         **Args:**
         - `state` (`State`): The application state containing the database connection.
-        - `mission` (`Mission`): The mission which has a new iteration.
+        - `server` (`str`): The upload server.
+        - `mission_uuid` (`UUID`): The UUID derived from the upload, which may now be an alias.
         - `mission_file` (`str`): The file name of the mission iteration.
         - `min_players` (`int`): Minimum player count.
         - `desired_players` (`int`): Desired player count.
@@ -395,18 +416,17 @@ class MissionStore:
         - `changelog` (`dict`): The changelog for this iteration.
 
         **Returns:**
-        - `Iteration`: The created iteration object.
+        - The current mission UUID and the created iteration.
 
         **Raises:**
         - `MissionDoesNotExist`: If the mission does not exist.
         - `CouldNotCreateIteration`: If a constraint is violated when creating the iteration.
         """
         with state.Session.begin() as session:
-            query = select(Mission).where(Mission.id == mission.id)
-            try:
-                session.execute(query).one()
-            except NoResultFound as e:
-                raise MissionDoesNotExist(mission.id) from e
+            lock_mission_writes(session, server)
+            mission = resolve_mission(session, mission_uuid, server)
+            if mission is None:
+                raise MissionDoesNotExist(mission_uuid)
             query = select(Iteration.iteration).where(Iteration.mission_id == mission.id).order_by(Iteration.iteration.desc())
             previous_iteration = session.scalars(query).first()
             if not previous_iteration:
@@ -430,7 +450,7 @@ class MissionStore:
             except IntegrityError as e:
                 raise CouldNotCreateIteration() from e
             session.expunge(iteration)
-        return iteration
+            return mission.uuid, iteration
 
     def all_mission_iterations(self, state: State, mission: Mission) -> list[Iteration]:
         """
@@ -465,7 +485,7 @@ class MissionStore:
         - `int`: Count of all uploaded missions.
         """
         with state.Session.begin() as session:
-            query = select(func.count()).select_from(Mission)
+            query = select(func.count()).select_from(Mission).where(Mission.status == MissionStatus.ACTIVE)
             result: int = session.execute(query).scalar()
             return result
 
@@ -488,6 +508,7 @@ class MissionStore:
                 .limit(items_per_page)
                 .join(MissionType, Mission.mission_type == MissionType.id)
                 .join(User, Mission.author == User.id)
+                .where(Mission.status == MissionStatus.ACTIVE)
                 .order_by(Mission.creation_date.desc())
             )
             results = session.execute(query).tuples().all()
@@ -499,21 +520,23 @@ class MissionHistoryStore:
     def add_played_mission(
         self,
         state: State,
-        mission: Mission,
-        iteration: Iteration,
+        server: str,
+        mission_uuid: UUID,
+        filename: str,
         session: Session,
         orbat: Orbat,
         final_orbat: Orbat | None = None,
-    ) -> PlayedMission:
+    ) -> tuple[UUID, UUID]:
+        """Resolve the callback and record history under the same lock used by merges."""
         with state.Session.begin() as db_session:
+            lock_mission_writes(db_session, server)
+            mission, iteration = MissionStore._mission_iteration_for_report(db_session, server, mission_uuid, filename)
             played = PlayedMission(
                 session_id=session.id,
                 iteration_id=iteration.id,
-                mission_id=mission.id,
+                mission_id=iteration.mission_id,
                 orbat=make_json_safe(orbat),
                 final_orbat=make_json_safe(final_orbat) if final_orbat is not None else None,
             )
             db_session.add(played)
-            db_session.flush()
-            db_session.expunge(played)
-            return played
+            return mission.uuid, iteration.uuid

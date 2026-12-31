@@ -4,7 +4,8 @@ from uuid import UUID
 
 import pytest
 
-from bw.error import NoSessionsRegistered, SessionAlreadyEnded, SessionDoesNotExist
+from bw.error import IterationDoesNotExist, MissionDoesNotExist, NoSessionsRegistered, SessionAlreadyEnded, SessionDoesNotExist
+from bw.missions.api import uuid_from_name_and_map
 from bw.response import BadRequest, Created, JsonResponse, Ok
 from bw.session.api import SessionApi
 from bw.session.orbat import Group, Individual, Orbat
@@ -167,9 +168,9 @@ async def test__finish_mission__happy_path__played_mission_created(
     # Not yet reviewed
     mocker.patch('bw.session.api.ENVIRONMENT.session_playercount_cutoff', return_value=1)
     mocker.patch('bw.session.api.SessionStore.session_with_uuid', return_value=fake_session)
-    mocker.patch('bw.session.api.MissionStore.mission_with_uuid', return_value=fake_mission)
-    mocker.patch('bw.session.api.MissionStore.iteration_with_mission_and_name', return_value=fake_iteration)
-    add_played_mission = mocker.patch('bw.session.api.MissionHistoryStore.add_played_mission')
+    add_played_mission = mocker.patch(
+        'bw.session.api.MissionHistoryStore.add_played_mission', return_value=(fake_mission.uuid, fake_iteration.uuid)
+    )
     publish = mocker.patch('bw.session.api.State.broker.publish')
 
     response = await SessionApi().finish_mission(
@@ -183,7 +184,13 @@ async def test__finish_mission__happy_path__played_mission_created(
     assert isinstance(response, Created)
     assert response.status_code == 201
     add_played_mission.assert_called_once_with(
-        State.state, fake_mission, fake_iteration, fake_session, orbat_above_cutoff, orbat_above_cutoff
+        State.state,
+        'main',
+        uuid_from_name_and_map('co10_test', mission_map_1),
+        f'{mission_name_with_version_1}.{mission_map_1}',
+        fake_session,
+        orbat_above_cutoff,
+        orbat_above_cutoff,
     )
     publish.assert_called_once()
     assert publish.call_args.args[0].iteration == fake_iteration.uuid
@@ -219,17 +226,13 @@ async def test__finish_mission__no_mission__error_returned(
     # Not yet reviewed
     mocker.patch('bw.session.api.ENVIRONMENT.session_playercount_cutoff', return_value=1)
     mocker.patch('bw.session.api.SessionStore.session_with_uuid', return_value=fake_session)
-    mocker.patch('bw.session.api.MissionStore.mission_with_uuid', side_effect=ValueError('missing mission'))
+    mocker.patch('bw.session.api.MissionHistoryStore.add_played_mission', side_effect=MissionDoesNotExist(UUID(int=0)))
     publish = mocker.patch('bw.session.api.State.broker.publish')
 
-    with pytest.raises(ValueError):
-        await SessionApi().finish_mission(
-            arma_session_uuid_1,
-            mission_name_with_version_1,
-            mission_map_1,
-            orbat_above_cutoff,
-            orbat_above_cutoff,
-        )
+    response = await SessionApi().finish_mission(
+        arma_session_uuid_1, mission_name_with_version_1, mission_map_1, orbat_above_cutoff, orbat_above_cutoff
+    )
+    assert response.status_code == 404
 
     publish.assert_called_once()
     assert publish.call_args.args[0].iteration == UUID(int=0)
@@ -237,24 +240,18 @@ async def test__finish_mission__no_mission__error_returned(
 
 @pytest.mark.asyncio
 async def test__finish_mission__no_iteration__error_returned(
-    mocker, arma_session_uuid_1, mission_name_with_version_1, mission_map_1, orbat_above_cutoff, fake_session, fake_mission
+    mocker, arma_session_uuid_1, mission_name_with_version_1, mission_map_1, orbat_above_cutoff, fake_session
 ):
     """Test that finish_mission publishes a zero-iteration event when iteration lookup fails."""
-    # Not yet reviewed
     mocker.patch('bw.session.api.ENVIRONMENT.session_playercount_cutoff', return_value=1)
     mocker.patch('bw.session.api.SessionStore.session_with_uuid', return_value=fake_session)
-    mocker.patch('bw.session.api.MissionStore.mission_with_uuid', return_value=fake_mission)
-    mocker.patch('bw.session.api.MissionStore.iteration_with_mission_and_name', side_effect=ValueError('missing iteration'))
+    mocker.patch('bw.session.api.MissionHistoryStore.add_played_mission', side_effect=IterationDoesNotExist())
     publish = mocker.patch('bw.session.api.State.broker.publish')
 
-    with pytest.raises(ValueError):
-        await SessionApi().finish_mission(
-            arma_session_uuid_1,
-            mission_name_with_version_1,
-            mission_map_1,
-            orbat_above_cutoff,
-            orbat_above_cutoff,
-        )
+    response = await SessionApi().finish_mission(
+        arma_session_uuid_1, mission_name_with_version_1, mission_map_1, orbat_above_cutoff, orbat_above_cutoff
+    )
+    assert response.status_code == 404
 
     publish.assert_called_once()
     assert publish.call_args.args[0].iteration == UUID(int=0)
@@ -295,8 +292,9 @@ async def test__safe_start_ended__happy_path__publishes_event(
     # Not yet reviewed
     mocker.patch('bw.session.api.ENVIRONMENT.session_playercount_cutoff', return_value=1)
     mocker.patch('bw.session.api.SessionStore.session_with_uuid', return_value=fake_session)
-    mocker.patch('bw.session.api.MissionStore.mission_with_uuid', return_value=fake_mission)
-    mocker.patch('bw.session.api.MissionStore.iteration_with_mission_and_name', return_value=fake_iteration)
+    mocker.patch(
+        'bw.session.api.MissionStore.mission_iteration_for_report', return_value=(fake_mission.uuid, fake_iteration.uuid)
+    )
     publish = mocker.patch('bw.session.api.State.broker.publish')
 
     response = await SessionApi().safe_start_ended(
@@ -333,23 +331,18 @@ async def test__safe_start_ended__below_player_cutoff__returns_bad_request(
 
 @pytest.mark.asyncio
 async def test__safe_start_ended__no_iteration__publishes_zero_iteration(
-    mocker, arma_session_uuid_1, mission_name_with_version_1, mission_map_1, orbat_above_cutoff, fake_session, fake_mission
+    mocker, arma_session_uuid_1, mission_name_with_version_1, mission_map_1, orbat_above_cutoff, fake_session
 ):
     """Test that safe_start_ended publishes a zero-iteration event when lookup fails."""
-    # Not yet reviewed
     mocker.patch('bw.session.api.ENVIRONMENT.session_playercount_cutoff', return_value=1)
     mocker.patch('bw.session.api.SessionStore.session_with_uuid', return_value=fake_session)
-    mocker.patch('bw.session.api.MissionStore.mission_with_uuid', return_value=fake_mission)
-    mocker.patch('bw.session.api.MissionStore.iteration_with_mission_and_name', side_effect=ValueError('missing iteration'))
+    mocker.patch('bw.session.api.MissionStore.mission_iteration_for_report', side_effect=IterationDoesNotExist())
     publish = mocker.patch('bw.session.api.State.broker.publish')
 
-    with pytest.raises(ValueError):
-        await SessionApi().safe_start_ended(
-            arma_session_uuid_1,
-            mission_name_with_version_1,
-            mission_map_1,
-            orbat_above_cutoff,
-        )
+    response = await SessionApi().safe_start_ended(
+        arma_session_uuid_1, mission_name_with_version_1, mission_map_1, orbat_above_cutoff
+    )
+    assert response.status_code == 404
 
     publish.assert_called_once()
     assert publish.call_args.args[0].iteration == UUID(int=0)

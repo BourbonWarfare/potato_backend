@@ -61,7 +61,9 @@ def play(state):
 
     def record(session, count, *, tag=2, final=None):
         mission, iteration = missions[tag]
-        return MissionHistoryStore().add_played_mission(state, mission, iteration, session, make_orbat(count), final)
+        return MissionHistoryStore().add_played_mission(
+            state, mission.server, mission.uuid, iteration.file_name, session, make_orbat(count), final
+        )
 
     return record
 

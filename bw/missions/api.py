@@ -19,6 +19,7 @@ from bw.error import (
     MissionTooLarge,
     NoResultFound,
 )
+from bw.missions import merge
 from bw.missions.missions import MissionStore, MissionTypeStore
 from bw.missions.pbo import MissionLoader
 from bw.missions.response import (
@@ -39,6 +40,7 @@ from bw.state import State
 from bw.web_event.mission import (
     IterationCosignedEvent,
     IterationReviewedEvent,
+    MissionMergedEvent,
     MissionUploadEvent,
 )
 from bw.web_utils import define_api
@@ -61,6 +63,23 @@ def uuid_from_name_and_map(mission_name: str, mission_map: str) -> UUID:
 
 
 class MissionsApi:
+    @define_api
+    def merge_missions(self, state: State, actor: User, server: str, source_uuids: list[UUID]) -> JsonResponse:
+        """Merge in source order and publish only after the database commit succeeds."""
+        result = merge.merge_missions(state, actor.id, server, source_uuids)
+        State.broker.publish(
+            MissionMergedEvent(result.server, result.mission_uuid, result.primary_mission_uuid, result.source_mission_uuids)
+        )
+        return JsonResponse(result, status=201)
+
+    @define_api
+    def merge_lineage(self, state: State, server: str, uuid: UUID) -> JsonResponse:
+        return JsonResponse(merge.mission_lineage(state, server, uuid))
+
+    @define_api
+    def merge_candidates(self, state: State, actor: User, server: str, query: str, first_uuid: UUID | None) -> JsonResponse:
+        return JsonResponse({'missions': merge.merge_candidates(state, actor.id, server, query, first_uuid)})
+
     def _copy_mission_to_server(self, server: Server, stored_pbo_path: Path) -> JsonResponse:
         working_pbo_path = server.mission_path() / stored_pbo_path.name
         logger.info(f'moving mission {stored_pbo_path} to server mission folder')
@@ -158,12 +177,11 @@ class MissionsApi:
             raise MissionHasNoMap(stored_pbo_path.name)
 
         uuid = uuid_from_name_and_map(non_versioned_mission_name, mission_map)
+        server_name = server.server_name()
+        store = MissionStore()
         try:
-            existing_mission = MissionStore().mission_with_uuid_in_server(state, uuid, server.server_name())
+            store.mission_with_uuid_in_server(state, uuid, server_name)
         except MissionDoesNotExist:
-            existing_mission = None
-
-        if existing_mission is None:
             tag = int(info['potato_missiontesting_missionType']['data']['value'])
             mission_type = MissionTypeStore().mission_type_from_tag(state, tag)
 
@@ -175,9 +193,9 @@ class MissionsApi:
             if 'potato_missiontesting_missionTag3' in info:
                 flags['tag3'] = int(info['potato_missiontesting_missionTag3']['data']['value'])
 
-            existing_mission = MissionStore().create_mission(
+            store.get_or_create_mission(
                 state,
-                server.server_name(),
+                server_name,
                 user,
                 author=mission.author,
                 title=non_versioned_mission_name,
@@ -205,9 +223,11 @@ class MissionsApi:
 
         self._copy_mission_to_server(server, stored_pbo_path)
 
-        iteration = MissionStore().add_iteration(
+        # A merge may have retired the parent during the copy. Resolve it again under the write lock.
+        mission_uuid, iteration = store.add_iteration(
             state,
-            existing_mission,
+            server_name,
+            uuid,
             stored_pbo_path.stem,
             min_players=min_players,
             desired_players=desired_players,
@@ -218,7 +238,7 @@ class MissionsApi:
             changelog=changelog,
         )
 
-        State.broker.publish(MissionUploadEvent(mission=existing_mission.uuid, iteration=iteration.uuid))
+        State.broker.publish(MissionUploadEvent(mission=mission_uuid, iteration=iteration.uuid))
         return JsonResponse(
             {
                 'iteration_number': iteration.iteration,

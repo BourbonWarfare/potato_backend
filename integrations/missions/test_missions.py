@@ -88,9 +88,9 @@ class TestMissionTypeStore:
 
 
 class TestMissionStore:
-    def test__create_mission__can_create(self, state, db_user_1, db_mission_type_1):
+    def test__get_or_create_mission__can_create(self, state, db_user_1, db_mission_type_1):
         uuid = uuid4()
-        mission = MissionStore().create_mission(
+        mission = MissionStore().get_or_create_mission(
             state,
             server='main',
             creator=db_user_1,
@@ -115,9 +115,10 @@ class TestMissionStore:
             assert row is not None
 
     def test__add_iteration__first_iteration_is_one(self, state, db_mission_1):
-        iteration = MissionStore().add_iteration(
+        mission_uuid, iteration = MissionStore().add_iteration(
             state,
-            mission=db_mission_1,
+            server=db_mission_1.server,
+            mission_uuid=db_mission_1.uuid,
             mission_file='mission_v1.pbo',
             min_players=5,
             desired_players=10,
@@ -127,6 +128,7 @@ class TestMissionStore:
             bwmf_version='1.0.0',
             changelog={},
         )
+        assert mission_uuid == db_mission_1.uuid
         assert iteration.mission_id == db_mission_1.id
         assert iteration.file_name == 'mission_v1.pbo'
         assert iteration.min_player_count == 5
@@ -141,9 +143,10 @@ class TestMissionStore:
             assert row is not None
 
     def test__add_iteration__increments_iteration(self, state, db_mission_1, db_iteration_1):
-        iteration = MissionStore().add_iteration(
+        _, iteration = MissionStore().add_iteration(
             state,
-            mission=db_mission_1,
+            server=db_mission_1.server,
+            mission_uuid=db_mission_1.uuid,
             mission_file='mission_v2.pbo',
             min_players=6,
             desired_players=12,
@@ -170,7 +173,8 @@ class TestMissionStore:
         with pytest.raises(MissionDoesNotExist):
             MissionStore().add_iteration(
                 state,
-                mission=Mission(id=1, author=1, author_name='me', title='some mission', mission_type=1, special_flags={}),
+                server='main',
+                mission_uuid=uuid4(),
                 mission_file='bad.pbo',
                 min_players=1,
                 desired_players=1,
@@ -182,9 +186,10 @@ class TestMissionStore:
             )
 
     def test__add_iteration__can_add_more_than_two(self, state, db_iteration_1, db_iteration_2, db_mission_1):
-        iteration = MissionStore().add_iteration(
+        _, iteration = MissionStore().add_iteration(
             state,
-            mission=db_mission_1,
+            server=db_mission_1.server,
+            mission_uuid=db_mission_1.uuid,
             mission_file='mission_v4.pbo',
             min_players=6,
             desired_players=12,
@@ -201,9 +206,9 @@ class TestMissionStore:
             row = session.execute(query).first()
             assert row is not None
 
-    def test__create_mission__invalid_args_raises(self, state, db_user_1, db_mission_type_1):
+    def test__get_or_create_mission__invalid_args_raises(self, state, db_user_1, db_mission_type_1):
         with pytest.raises(ProgrammingError):
-            MissionStore().create_mission(
+            MissionStore().get_or_create_mission(
                 state,
                 server='',
                 creator=db_user_1,

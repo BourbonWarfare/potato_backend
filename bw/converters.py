@@ -12,30 +12,27 @@ SECRET_REGEX_MATCH = re.compile('((?:password|token|secret)[\'"\\s :,]*)([a-zA-Z
 
 
 def make_json_safe(json: Any) -> dict[str, Any]:
-    from bw.web_event.base import BaseEvent
-
     if json is None:
         return {}
-
     if dataclasses.is_dataclass(json):
         json = dataclasses.asdict(json)
+    return {key: _json_safe_value(value) for key, value in json.items()}
 
-    json_safe: dict[str, Any] = {}
-    for key, value in json.items():
-        safe_value = value
-        if isinstance(value, dict):
-            safe_value = make_json_safe(value)
-        elif isinstance(value, datetime.datetime):
-            safe_value = value.isoformat()
-        elif isinstance(value, uuid.UUID):
-            safe_value = str(value)
-        elif isinstance(value, BaseEvent):
-            safe_value = value.encoded_string()
-        elif dataclasses.is_dataclass(value):
-            safe_value = make_json_safe(dataclasses.asdict(value))
 
-        json_safe[key] = safe_value
-    return json_safe
+def _json_safe_value(value: Any) -> Any:
+    from bw.web_event.base import BaseEvent
+
+    if isinstance(value, BaseEvent):
+        return value.encoded_string()
+    if isinstance(value, dict) or dataclasses.is_dataclass(value):
+        return make_json_safe(value)
+    if isinstance(value, (list, tuple)):
+        return [_json_safe_value(item) for item in value]
+    if isinstance(value, datetime.datetime):
+        return value.isoformat()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    return value
 
 
 def file_sha2(file_path: Path) -> str:

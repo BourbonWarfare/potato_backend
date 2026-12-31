@@ -11,11 +11,11 @@ import pytest
 
 from bw.auth.session import SessionStore
 from bw.error import CouldNotCreateIteration, HemttError
-from bw.missions.api import MissionsApi, TestApi
+from bw.missions.api import MissionsApi, TestApi, uuid_from_name_and_map
 from bw.missions.missions import MissionStore
 from bw.missions.pbo import MissionLoader
 from bw.missions.test_status import TestStatus
-from bw.models.missions import TestCosign
+from bw.models.missions import Mission, TestCosign
 from bw.response import Created, JsonResponse, WebResponse
 from integrations.missions.fixtures import (
     arma_server,
@@ -130,7 +130,6 @@ class TestMissionsApi:
     ):
         mocker.patch.object(MissionLoader, 'load_pbo_from_directory', new=mocker.AsyncMock(return_value=fake_mission))
         mocker.patch.object(SessionStore, 'get_user_from_session_token', return_value=db_user_1)
-        mocker.patch.object(MissionStore, 'add_iteration', return_value=fake_iteration_1)
         mocker.patch('bw.missions.api.shutil.copyfile', return_value=None)
         resp = await MissionsApi().upload_mission(state, arma_server, db_user_1, 'fake_path', fake_changelog)
         assert isinstance(resp, JsonResponse)
@@ -146,17 +145,15 @@ class TestMissionsApi:
         db_mission_type_1,
         fake_mission,
         fake_changelog,
-        fake_iteration_2,
         db_mission_1,
+        db_iteration_1,
         arma_server,
     ):
-        fake_mission.custom_attributes['potato_missionTesting_missionTestingInfo'] = {
-            'potato_missionMaking_uuid': {'data': {'value': db_mission_1.uuid.hex}},
-        }
+        with state.Session.begin() as db:
+            existing = db.get_one(Mission, db_mission_1.id)
+            existing.uuid = uuid_from_name_and_map('mission', '')
+            existing.server = arma_server.server_name()
         mocker.patch.object(MissionLoader, 'load_pbo_from_directory', new=mocker.AsyncMock(return_value=fake_mission))
-        mocker.patch.object(SessionStore, 'get_user_from_session_token', return_value=db_user_1)
-        mocker.patch.object(MissionStore, 'mission_with_uuid_in_server', return_value=db_mission_1)
-        mocker.patch.object(MissionStore, 'add_iteration', return_value=fake_iteration_2)
         mocker.patch('bw.missions.api.shutil.copyfile', return_value=None)
         resp = await MissionsApi().upload_mission(state, arma_server, db_user_1, 'fake_path', fake_changelog)
         assert isinstance(resp, JsonResponse)

@@ -9,6 +9,7 @@ class Roles(GrantSet):
     can_manage_server = 'role:can_manage_server'
     can_publish_realtime_events = 'role:can_publish_realtime_events'
     can_manage_session = 'role:can_manage_session'
+    can_merge_mission = 'role:can_merge_mission'
 
 
 Roles.allowed_grants = {
@@ -17,4 +18,5 @@ Roles.allowed_grants = {
     Roles.can_manage_server,
     Roles.can_publish_realtime_events,
     Roles.can_manage_session,
+    Roles.can_merge_mission,
 }

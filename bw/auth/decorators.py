@@ -119,8 +119,11 @@ def require_session(
     require_authenticated: bool = True,
     require_user: bool = True,
     pass_session_token: bool = False,
+    bearer_only: bool = False,
 ):
     def _session_token() -> str:
+        if bearer_only:
+            return session_token_from_bearer(request.headers)
         try:
             session_token = session_token_from_cookie(AuthApi())
         except CannotDetermineSession:

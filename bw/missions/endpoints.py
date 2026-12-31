@@ -9,7 +9,7 @@ from quart import Blueprint, redirect, render_template_string, request
 
 from bw.auth.decorators import require_group_permission, require_session
 from bw.auth.permissions import Permissions
-from bw.error import ServerConfigNotFound
+from bw.error import BadArguments, ServerConfigNotFound
 from bw.missions.api import MissionsApi, TestApi
 from bw.missions.test_status import TestStatus
 from bw.models.auth import User
@@ -21,7 +21,59 @@ from bw.web_utils import form_endpoint, html_endpoint, json_endpoint, load_templ
 logger = logging.getLogger('bw.missions')
 
 
+def _parse_uuid(value: object) -> UUID:
+    if not isinstance(value, str):
+        raise BadArguments()
+    try:
+        return UUID(value)
+    except ValueError as err:
+        raise BadArguments() from err
+
+
 def define(api: Blueprint):
+    @api.post('/merge')
+    @url_endpoint
+    @require_session(bearer_only=True)
+    async def merge_missions(session_user: User) -> JsonResponse:
+        """Merge ordered sources as the Bearer user; the first supplies metadata."""
+        body = await request.get_json(silent=True)
+        if not isinstance(body, dict) or body.keys() != {'server', 'source_mission_uuids'}:
+            raise BadArguments()
+        server, sources = body['server'], body['source_mission_uuids']
+        if (
+            not isinstance(server, str)
+            or server not in SERVER_MAP
+            or not isinstance(sources, list)
+            or not 2 <= len(sources) <= 10
+        ):
+            raise BadArguments()
+        uuids = [_parse_uuid(source) for source in sources]
+        if len(set(uuids)) != len(uuids):
+            raise BadArguments()
+        return MissionsApi().merge_missions(State.state, session_user, server, uuids)
+
+    @api.get('/mission/<uuid:mission_uuid>/merge-lineage')
+    @url_endpoint
+    @require_session
+    async def merge_lineage(mission_uuid: UUID, session_user: User) -> JsonResponse:
+        """Resolve old and current UUIDs on one server for read-only reconciliation."""
+        server = request.args.get('server')
+        if not server:
+            raise BadArguments()
+        return MissionsApi().merge_lineage(State.state, server, mission_uuid)
+
+    @api.get('/merge-candidates')
+    @url_endpoint
+    @require_session
+    async def merge_candidates(session_user: User) -> JsonResponse:
+        """Suggest active missions within the uploader and optional first mission scope."""
+        server = request.args.get('server')
+        if not server:
+            raise BadArguments()
+        first = request.args.get('first_mission_uuid')
+        first_uuid = _parse_uuid(first) if first is not None else None
+        return MissionsApi().merge_candidates(State.state, session_user, server, request.args.get('q', ''), first_uuid)
+
     @api.get('/types')
     @url_endpoint
     @require_session

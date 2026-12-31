@@ -132,6 +132,24 @@ uv run python main.py
 
 In **all** environments `main.py` also spawns the cron runner as a subprocess, so you do not need a separate cron process in normal use. The bundled runner reads `cron_path` and `cron_token` from the config.
 
+## Mission merges
+
+Back up the database before rollout and run `uv run alembic upgrade head` before starting the new backend. A merge moves iterations and play/pass history to a new mission and keeps the old UUIDs as aliases. Resetting the old statuses or dropping the links does not put the history back and breaks old links and uploads. Do not downgrade this migration after real merges as a way to undo them.
+
+Uploaders can merge their own missions without a role. To let someone merge for another uploader, manually create a backend role with `POST /api/v1/user/role/create` and body `{"role_name":"mission-merger","grants":["role:can_merge_mission"]}`. Assign it with `POST /api/v1/user/role/assign` and body `{"role_name":"mission-merger","user_uuid":"<user UUID>"}`. Users have one assigned role; to extend an existing role instead, use `PUT /api/v1/user/role/<role_name>` with the full grant list, including grants you want to keep. The migration grants this permission to no role. Discord roles, backend groups, and service sessions do not authorize a merge.
+
+```sh
+curl -X POST "$BASE_URL/api/v1/missions/merge" \
+  -H "Authorization: Bearer $USER_SESSION" -H 'Content-Type: application/json' \
+  -d '{"server":"testing","source_mission_uuids":["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]}'
+```
+
+Use 2–10 active missions from the same server, uploader, and mission type. The first supplies the merged metadata, including the map. A `201` returns the new `mission_uuid`, the primary and source UUIDs, `iteration_count`, and the old and new numbers for each moved iteration. Errors use the API's normal HTTP status and plain-text reason. Merging does not touch PBO files.
+
+- To check an old or current UUID, make an authenticated `GET /api/v1/missions/mission/<uuid>/merge-lineage?server=testing`. If a POST response is lost, check all sources with this read instead of retrying the POST. If they resolve to the same destination, they were merged, but not necessarily by that request.
+- For autocomplete, make `GET /api/v1/missions/merge-candidates?server=testing&q=night` with the user's session. Add `first_mission_uuid=<uuid>` to limit the results to other missions from the first mission's uploader and type.
+- Safe-start and mission-end reports look up old and current UUIDs on `session_default_server` (default `main`). To use another server, set `session_default_server=testing` in the backend's environment or `.env`. Reports do not fall back to other servers; a filename shared by multiple iterations of the resolved mission cannot identify a played iteration.
+
 ## Tests
 
 ```sh

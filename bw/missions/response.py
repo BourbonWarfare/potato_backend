@@ -59,3 +59,36 @@ class IterationResponse:
     bwmf_version: str
     iteration: int
     changelog: str
+
+
+@dataclass
+class MovedIteration:
+    iteration_uuid: uuid.UUID
+    source_mission_uuid: uuid.UUID
+    old_iteration: int
+    new_iteration: int
+
+
+@dataclass
+class MissionMergeResponse:
+    server: str
+    mission_uuid: uuid.UUID
+    primary_mission_uuid: uuid.UUID
+    source_mission_uuids: list[uuid.UUID]
+    iteration_count: int
+    iterations: list[MovedIteration]
+
+
+@dataclass
+class MissionLineageResponse:
+    server: str
+    mission_uuid: uuid.UUID
+    primary_mission_uuid: uuid.UUID | None
+    retired_mission_uuids: list[uuid.UUID]
+
+
+@dataclass
+class MergeCandidate:
+    mission_uuid: uuid.UUID
+    title: str
+    creation_date: datetime.datetime

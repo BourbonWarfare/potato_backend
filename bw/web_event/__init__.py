@@ -48,9 +48,8 @@ from bw.web_event.mission import (
 from bw.web_event.mission import (
     MissionEvent as MissionEvent,
 )
-from bw.web_event.mission import (
-    MissionUploadEvent as MissionUploadEvent,
-)
+from bw.web_event.mission import MissionMergedEvent as MissionMergedEvent
+from bw.web_event.mission import MissionUploadEvent as MissionUploadEvent
 from bw.web_event.monitor import RemoteConnectionEvent as RemoteConnectionEvent
 from bw.web_event.remote_admin import GlobalNotifyEvent as GlobalNotifyEvent
 from bw.web_event.remote_admin import LockServerEvent as LockServerEvent
