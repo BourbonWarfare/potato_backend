@@ -1,0 +1,54 @@
+# Mission merge: backend implementation plan
+
+**Status: draft for review.** Branch: `mission-merge`. The Discord implementation has its own `MISSION_MERGE_PLAN.md` on `potato_bot:mission-merge`. The two plans share the contract below. No feature code or migrations are included in this draft.
+
+## Scope and proposed rules
+
+- Merge 2–10 distinct, active missions on one server. All must have the same map and mission type, and all must belong to the caller. The primary mission supplies the title, map, type, display author and special flags. Keep the earliest creation date. Do not infer duplicates from titles.
+- **Permission AND ownership.** Use a dedicated backend group permission, `group:can_merge_mission`, off by default. Check the authenticated human account against `Mission.author` on **every** source. `author_name` is PBO metadata, not an identity. Null owners and bot/service accounts cannot merge; no admin bypass. The model records who created the mission row, not who uploaded each iteration. If iteration-by-iteration ownership is required, that needs new attribution and a policy for legacy uploads.
+- Create a new mission row with a new public UUID. Move the existing iteration rows onto it, ordered by `(upload_date ASC, id ASC)`, numbered `1..N`. Delete the old mission rows. The old lists disappear, but the iterations themselves keep their IDs, public UUIDs, timestamps, filenames, changelogs, archived flags and the rest of their metadata. Do not rename PBOs or rewrite version strings inside files. No deduplication of uploaded versions.
+- Retire old mission UUIDs as server-scoped aliases, not mission rows. Old links should still open the merged mission, and future uploads under any of the old names should append to it. No automatic unmerge in v1.
+
+## API contract (proposed; mirror changes in the bot plan)
+
+`POST /api/v1/missions/merge` takes the caller's own backend Bearer session and a JSON body:
+
+```json
+{
+  "server": "testing",
+  "primary_mission_uuid": "11111111-1111-4111-8111-111111111111",
+  "source_mission_uuids": ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]
+}
+```
+
+On `201`, return `server`, `mission_uuid` (new canonical UUID), `primary_mission_uuid`, `source_mission_uuids` (the records just retired), `iteration_count`, and `iterations` (chronological entries with `iteration_uuid`, `source_mission_uuid`, `old_iteration`, `new_iteration`). UUIDs are JSON strings. Return `400` for invalid input, unknown server, duplicate IDs, or a primary not in the list; `401` for no valid authenticated session; `403` for missing permission, service session or any source not owned by the caller; `404` for a source not found on the requested server; `409` for owned but already-retired sources or incompatible sources (map/type, empty combined history, or filename ambiguity). Validate ownership before exposing any source details or conflict details. No change on any rejection. Use the existing API error envelope and add tests for it. This mutation accepts Bearer authentication only; do not inherit cookie-first auth without CSRF protection. Do not accept a user ID, Discord identity, or role claim in the payload.
+
+`GET /api/v1/missions/mission/<uuid>/merge-lineage?server=<server>` uses a normal authenticated session (including the bot's read client). For an active or retired UUID on that server, return `server`, current `mission_uuid`, `primary_mission_uuid` (primary of the most recent merge, or `null`), and `retired_mission_uuids` (all transitive retired UUIDs, or `[]` for an unmerged mission). `404` for an unknown UUID. This intentionally returns no actor or iteration details. It is the recovery/read side, not a way to resubmit a merge. A repeated POST with retired UUIDs never creates another record; after a lost response the caller can resolve each original source and see whether all now resolve to the same mission.
+
+Emit `mission:merged` after commit, with `server`, `mission_uuid`, `primary_mission_uuid`, and `source_mission_uuids`. It is a notification, not a durable delivery mechanism. Do not emit fake `mission:uploaded` events for moved iterations. The bot should resolve current lineage before acting on a notification, which can be delayed, repeated or missed.
+
+## Backend implementation
+
+1. **Migration and lookup.** Add an Alembic revision and a retired-identity table keyed by `(server, retired_uuid)` and linked to the canonical mission. Persist which source was primary for the latest canonical merge. Keep aliases flat: when a result is merged again, repoint its existing aliases and retire its UUID in the same transaction. A retired identity cannot be reused as a new mission on the same server. New random UUIDs must not shadow an active or retired identity. Keep exact active-only lookup for the merge inputs. Public reads (including HTML and the iteration list) resolve aliases; server-unspecified lookups continue to reject ambiguity across servers. Keep mission lists and counts based on active rows only.
+2. **Transaction.** In `bw/missions/missions.py` or a dedicated merge store, use one SQLAlchemy session/transaction for lookup, ownership checks, preflight, and all writes; existing store methods each open their own transaction, so do not compose them to perform the merge. Validate that the combined history is non-empty and there are no ambiguous duplicate stored filenames on the new mission (return `409` for either conflict); do not silently discard a row. Insert the new parent and flush, move all iterations with their new numbers, repoint `PlayedMission.mission_id` and `PassedMission.mission_id`, write/retarget aliases, then delete the sources. Iteration tests, reviews, results, and cosigns stay linked through the unchanged iteration IDs. Check the full FK graph in the migration and tests. Copy parent metadata in a way that does not re-escape stored `HtmlSafeString` values. A failed flush/commit must leave original missions, histories and references intact.
+3. **Serialize the writes that can race.** Make merge, upload mission creation/append, and played/passed history writes agree on a lock and order. A short PostgreSQL transaction lock per server is a reasonable starting point; hold no lock across awaited work. Resolve identities again under the lock, not from detached rows looked up before acquiring it. Refactor the tracked upload path to stage/parse outside the lock and allocate the iteration against the current mission in the transaction. Keep existing file overwrite protection and handle cleanup if a newly copied server PBO cannot be registered; the merge itself does no filesystem writes. For played/passed history, derive the mission from the current iteration in the write transaction, not from a stale parent object. Verify with independent PostgreSQL connections; a lock only on the merge path does not solve the race.
+4. **Fix the affected readers/writers.** `bw/missions/api.py` looks up uploads by a name/map-derived UUID. Use the alias-aware canonical lookup before creating a mission so an old filename cannot resurrect a duplicate. `bw/session/api.py` derives the same old UUID for safe-start and mission-end reports: resolve it, publish the canonical UUID, and use the current iteration-to-mission relationship for history. Fix `iteration_with_mission_and_name` to constrain the actual `Iteration.mission_id`; its current join does not scope the filename to the given mission. Keep existing session/server ambiguity safeguards; do not guess a server if the callback cannot disambiguate it.
+5. **Wire the API and document it.** Update `bw/missions/endpoints.py`, `api.py`, `response.py`, `bw/auth/permissions.py`, and event definitions/exports. Reuse group grant checks with the authenticated actor, and keep the ownership check at the transaction boundary. Log successful merges with actor ID, server, source and canonical UUIDs, and counts; never log tokens. Add concise docstrings to the endpoint, service/store, alias resolver and event covering authorization, ordering, transaction/commit semantics and compatibility. Document API examples, permission setup and why dropping aliases after real merges is not a safe rollback. Back up production data before rollout.
+
+## Tests to write before enabling the feature
+
+Use `integrations/missions/` with PostgreSQL, plus focused unit tests in `tests/missions/` as useful. Assert HTTP status/body, read results and persisted outcomes rather than exception classes or markup.
+
+- Interleaved upload dates and a tie, reversed source-list order, repeated old iteration numbers, an archived iteration, and explicit primary metadata. Assert fresh mission ID/UUID, contiguous order, unchanged iteration IDs/UUIDs and metadata, preserved tests/reviews/cosigns and repointed play/pass history. Assert old mission rows are gone, unaffected missions are unchanged, and public reads of old IDs return the canonical mission.
+- No session, wrong permission, permission without ownership, owner without permission, different/null owners, service account, cookie-only call, malformed or spoofed JSON, wrong server, repeated UUID, invalid primary, missing source, incompatible map/type, ambiguous filename and replay. Assert no partial changes and no merge event on rejection. Include the same UUID on two servers.
+- Force a failure after writes have begun; verify rollback of both parents, iteration numbering, history and aliases. Assert a success event can be consumed only after the canonical and lineage reads are committed. Check migration against an existing database with mission history.
+- Merge an already-merged result with another active record. Old aliases should resolve in one step; a future upload under each old derived UUID must append, and old safe-start/mission-end inputs must still resolve the correct iteration. Check that filename lookup cannot pick an iteration from a different mission.
+- Race overlapping merges and a merge against an append or history write. Assert one consistent result, no resurrected mission, no missing or double-counted iteration/history, and a clean conflict where applicable. Confirm the merge makes no PBO changes.
+
+Run focused tests first (including affected session/realtime tests), then `uv run pytest -n auto`, Ruff check/format check, and `uv tool run ty check`. Stage a test merge with the bot before enabling the grant.
+
+## Decisions to review
+
+- Which backend groups get the new grant, and which Discord guild role should gate the command?
+- Is recorded mission uploader ownership enough, given that the DB does not track per-iteration uploaders? Keep mixed-uploader merges out of v1 unless an explicit override policy is designed.
+- Approve same-server/map/type scope, explicit primary, stable iteration UUIDs, and old mission UUIDs resolving as aliases. Discord proposal: keep the primary's thread where possible and archive the others with their history intact.
