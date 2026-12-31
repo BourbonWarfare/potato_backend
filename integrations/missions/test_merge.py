@@ -1,6 +1,7 @@
 # ruff: noqa: F401, F811
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from time import monotonic, sleep
 from types import SimpleNamespace
@@ -541,6 +542,25 @@ def test__mission_merge_migration__defaults_and_constraints(state, session, seed
     assert MissionsApi().merge_lineage(state, 'main', a.uuid).status_code == 409
 
 
+@pytest.mark.parametrize('rollback', [False, True])
+def test__lock_mission_writes__ends_transaction_and_releases_lock(state, seed, rollback):
+    mission = seed('Original')
+    advisory_lock = text("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND pid = :pid AND granted)")
+    expected = pytest.raises(RuntimeError, match='abort write') if rollback else nullcontext()
+    with state.Session.begin() as observer:
+        with expected, lock_mission_writes(state.Session, 'main') as writer:
+            pid = writer.scalar(select(func.pg_backend_pid()))
+            row = writer.get_one(Mission, mission.id)
+            row.title = 'Updated'
+            writer.flush()
+            assert observer.scalar(advisory_lock, {'pid': pid})
+            assert observer.scalar(select(Mission.title).where(Mission.id == mission.id)) == 'Original'
+            if rollback:
+                raise RuntimeError('abort write')
+        assert not observer.scalar(advisory_lock, {'pid': pid})
+        assert observer.scalar(select(Mission.title).where(Mission.id == mission.id)) == ('Original' if rollback else 'Updated')
+
+
 @pytest.mark.parametrize('competitor', ['merge', 'append', 'history'])
 def test__merge__serializes_with_other_writers(state, seed, db_user_1, competitor):
     a, b, c = seed('A'), seed('B'), seed('C')
@@ -556,8 +576,7 @@ def test__merge__serializes_with_other_writers(state, seed, db_user_1, competito
         return MissionHistoryStore().add_played_mission(state, 'main', a.uuid, row.file_name, arma, Orbat([]))
 
     with ThreadPoolExecutor(max_workers=2) as workers:
-        with state.Session.begin() as blocker:
-            lock_mission_writes(blocker, 'main')
+        with lock_mission_writes(state.Session, 'main') as blocker:
             merge_future = workers.submit(api.merge_missions, state, db_user_1, 'main', [a.uuid, b.uuid])
             other_future = workers.submit(compete)
             # Both independent transactions must wait on the shared PostgreSQL lock.

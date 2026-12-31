@@ -26,8 +26,7 @@ def _human_merge_grant(session: Session, actor_id: int) -> bool:
 
 def merge_missions(state: State, actor_id: int, server: str, source_uuids: list[UUID]) -> MissionMergeResponse:
     """Authorize by current role or ownership, then merge and renumber in one transaction."""
-    with state.Session.begin() as session:
-        lock_mission_writes(session, server)
+    with lock_mission_writes(state.Session, server) as session:
         granted = _human_merge_grant(session, actor_id)
         sources = {
             mission.uuid: mission

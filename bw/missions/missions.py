@@ -219,8 +219,7 @@ class MissionStore:
         **Returns:**
         - `Mission`: The created mission object.
         """
-        with state.Session.begin() as session:
-            lock_mission_writes(session, server)
+        with lock_mission_writes(state.Session, server) as session:
             existing = resolve_mission(session, uuid, server)
             if existing is not None:
                 session.expunge(existing)
@@ -371,8 +370,7 @@ class MissionStore:
         return iteration
 
     def mission_iteration_for_report(self, state: State, server: str, uuid: UUID, filename: str) -> tuple[UUID, UUID]:
-        with state.Session.begin() as session:
-            lock_mission_writes(session, server)
+        with lock_mission_writes(state.Session, server) as session:
             mission, iteration = self._mission_iteration_for_report(session, server, uuid, filename)
             return mission.uuid, iteration.uuid
 
@@ -422,8 +420,7 @@ class MissionStore:
         - `MissionDoesNotExist`: If the mission does not exist.
         - `CouldNotCreateIteration`: If a constraint is violated when creating the iteration.
         """
-        with state.Session.begin() as session:
-            lock_mission_writes(session, server)
+        with lock_mission_writes(state.Session, server) as session:
             mission = resolve_mission(session, mission_uuid, server)
             if mission is None:
                 raise MissionDoesNotExist(mission_uuid)
@@ -528,8 +525,7 @@ class MissionHistoryStore:
         final_orbat: Orbat | None = None,
     ) -> tuple[UUID, UUID]:
         """Resolve the callback and record history under the same lock used by merges."""
-        with state.Session.begin() as db_session:
-            lock_mission_writes(db_session, server)
+        with lock_mission_writes(state.Session, server) as db_session:
             mission, iteration = MissionStore._mission_iteration_for_report(db_session, server, mission_uuid, filename)
             played = PlayedMission(
                 session_id=session.id,
