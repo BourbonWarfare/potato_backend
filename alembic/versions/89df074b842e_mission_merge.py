@@ -2,16 +2,19 @@
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects.postgresql import ENUM
 
 revision = '89df074b842e'
 down_revision = '2ddec46f823d'
 branch_labels = None
 depends_on = None
 
+mission_status = ENUM('active', 'merged', 'abandoned', name='mission_status', create_type=False)
+
 
 def upgrade() -> None:
-    op.add_column('missions', sa.Column('status', sa.String(9), nullable=False, server_default='active'))
-    op.create_check_constraint('mission_status', 'missions', "status IN ('active', 'merged', 'abandoned')")
+    mission_status.create(op.get_bind())
+    op.add_column('missions', sa.Column('status', mission_status, nullable=False, server_default='active'))
     op.create_table(
         'mission_merges',
         sa.Column('source_mission_id', sa.Integer(), sa.ForeignKey('missions.id', ondelete='RESTRICT'), primary_key=True),
@@ -27,5 +30,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table('mission_merges')
-    op.drop_constraint('mission_status', 'missions', type_='check')
     op.drop_column('missions', 'status')
+    mission_status.drop(op.get_bind())

@@ -55,7 +55,7 @@ class Mission(Base):
     mission_type: Mapped[int] = mapped_column(ForeignKey(MissionType.id, name='associated_mission_type'))
     special_flags: Mapped[dict] = mapped_column(JSON)
     status: Mapped[MissionStatus] = mapped_column(
-        Enum(MissionStatus, values_callable=list, native_enum=False, create_constraint=True, name='mission_status'),
+        Enum(MissionStatus, values_callable=list, name='mission_status'),
         server_default=MissionStatus.ACTIVE,
     )
 

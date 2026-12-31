@@ -34,7 +34,7 @@ from integrations.fixtures import test_app
 from integrations.missions.fixtures import db_mission_type_1, db_user_1, db_user_2, fake_mission
 
 BASE = '/api/v1/missions'
-DATE = datetime(2025, 1, 1)  # noqa: DTZ001 - Mission timestamps have no time zone.
+DATE = datetime.fromisoformat('2025-01-01T00:00:00')
 
 
 @pytest.fixture
@@ -500,9 +500,13 @@ def test__mission_merge_migration__defaults_and_constraints(state, session, seed
     config = Config(toml_file='./pyproject.toml')
     config.attributes['connection'] = session
     command.downgrade(config, '2ddec46f823d')
+    with state.Session.begin() as db:
+        assert db.scalar(text("SELECT to_regtype('mission_status')")) is None
     command.upgrade(config, 'head')
     d = seed('New')
     with state.Session.begin() as db:
+        assert db.scalar(text('SELECT pg_typeof(status)::text FROM missions LIMIT 1')) == 'mission_status'
+        assert db.scalar(text('SELECT enum_range(NULL::mission_status)::text[]')) == ['active', 'merged', 'abandoned']
         assert set(db.scalars(select(Mission.status))) == {MissionStatus.ACTIVE}
         assert not db.scalar(select(Role)).into_roles().has(Roles.can_merge_mission)
         assert db.execute(select(PassedMission.mission_id, PassedMission.iteration_id)).one() == (a.id, row.id)
