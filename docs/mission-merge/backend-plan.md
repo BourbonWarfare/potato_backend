@@ -1,6 +1,6 @@
 # Mission merge: backend implementation plan
 
-**Status: draft for review.** Branch: `mission-merge`. The Discord implementation has its own `MISSION_MERGE_PLAN.md` on `potato_bot:mission-merge`. The two plans share the contract below. No feature code or migrations are included in this draft.
+**Status: draft for review.** Branch: `mission-merge`. See the [bot plan](bot-plan.md) in this folder. Backend implementation belongs in `potato_db:mission-merge`; bot implementation belongs in `potato_bot:mission-merge`. The two plans share the contract below. No feature code or migrations are included in this draft.
 
 ## Scope and proposed rules
 
