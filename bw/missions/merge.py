@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from bw.auth.roles import Roles
 from bw.error import ConflictError, MissionDoesNotExist, NotEnoughPermissions
-from bw.missions.lookup import lock_mission_writes, resolve_mission
+from bw.missions.helpers.locking import lock_mission_writes
+from bw.missions.helpers.lookup import resolve_mission
 from bw.missions.response import MergeCandidate, MissionLineageResponse, MissionMergeResponse, MovedIteration
 from bw.missions.status import MissionStatus
 from bw.models.auth import BotUser, Role, User

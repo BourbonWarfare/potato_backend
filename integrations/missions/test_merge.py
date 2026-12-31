@@ -18,7 +18,7 @@ from bw.auth.permissions import Permissions
 from bw.auth.roles import Roles
 from bw.auth.session import SessionStore
 from bw.missions.api import MissionsApi, uuid_from_name_and_map
-from bw.missions.lookup import lock_mission_writes
+from bw.missions.helpers.locking import lock_mission_writes
 from bw.missions.missions import MissionHistoryStore, MissionStore
 from bw.missions.status import MissionStatus
 from bw.models.auth import BotUser, Role, User

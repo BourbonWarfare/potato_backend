@@ -14,7 +14,8 @@ from bw.error import (
     NoMissionTypeWithTag,
 )
 from bw.missions.category import MissionCategory
-from bw.missions.lookup import iteration_by_filename, lock_mission_writes, resolve_mission
+from bw.missions.helpers.locking import lock_mission_writes
+from bw.missions.helpers.lookup import iteration_by_filename, resolve_mission
 from bw.missions.status import MissionStatus
 from bw.models.auth import User
 from bw.models.missions import Iteration, Mission, MissionType, PlayedMission
